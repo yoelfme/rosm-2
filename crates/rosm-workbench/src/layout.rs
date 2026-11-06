@@ -245,9 +245,9 @@ impl Layout {
     /// the state, so a screen reader announces it with the control.
     pub fn inspector_button_label(&self) -> &'static str {
         if self.inspector_collapsed {
-            "Show inspector"
+            "Show Inspector"
         } else {
-            "Hide inspector"
+            "Hide Inspector"
         }
     }
     /// The accessible label of the run output toggle button.

@@ -38,6 +38,92 @@ impl View {
             Self::Recordings => "Recordings",
         }
     }
+    /// The view Cmd-1 to Cmd-5 select, in tab order (#355).
+    pub fn from_key(key: &str) -> Option<Self> {
+        let index: usize = key.parse().ok()?;
+        Self::ALL.get(index.checked_sub(1)?).copied()
+    }
+}
+
+/// The Keyboard shortcuts modal's table, by area (#355). The modal and the
+/// tests read this one list.
+pub const SHORTCUTS: [(&str, &[(&str, &str)]); 6] = [
+    (
+        "Run",
+        &[
+            ("Cmd-B", "Build"),
+            ("Cmd-R", "Start program"),
+            ("Cmd-.", "Stop owned run"),
+        ],
+    ),
+    (
+        "Layout",
+        &[
+            ("Cmd-0", "Show or hide the sidebar"),
+            ("Cmd-Option-I", "Show or hide the Inspector"),
+            ("Cmd-Option-O", "Show or hide the run output"),
+            ("Cmd-\\", "Split right or close the split"),
+        ],
+    ),
+    (
+        "Views",
+        &[
+            ("Cmd-1", "Packages in the focused pane"),
+            ("Cmd-2", "Graph in the focused pane"),
+            ("Cmd-3", "Scene in the focused pane"),
+            ("Cmd-4", "Runs in the focused pane"),
+            ("Cmd-5", "Recordings in the focused pane"),
+        ],
+    ),
+    (
+        "Scene camera",
+        &[
+            ("Arrows", "Orbit"),
+            ("Shift+arrows", "Pan"),
+            ("+ or -", "Zoom in or out"),
+            ("0", "Reset camera"),
+        ],
+    ),
+    (
+        "Terminal",
+        &[("Cmd-C", "Copy the selection"), ("Cmd-V", "Paste")],
+    ),
+    (
+        "Window",
+        &[
+            ("Cmd-O", "Open workspace"),
+            ("Cmd-Shift-C", "Supported capabilities"),
+            ("Tab or Shift-Tab", "Move between controls"),
+            ("Escape", "Close a dialog or a menu"),
+            ("Cmd-W", "Close window"),
+            ("Cmd-Q", "Quit"),
+        ],
+    ),
+];
+
+/// The Keyboard shortcuts modal's line when the search matches no row.
+pub const SHORTCUTS_EMPTY: &str = "No shortcut matches the search.";
+
+/// The areas and rows of `SHORTCUTS` whose area, keys or action contain
+/// `query`, ignoring case. An area without a matching row is left out.
+pub fn shortcuts_matching(query: &str) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+    let query = query.trim().to_lowercase();
+    SHORTCUTS
+        .iter()
+        .map(|(area, rows)| {
+            let rows = rows
+                .iter()
+                .filter(|(keys, action)| {
+                    format!("{area} {keys} {action}")
+                        .to_lowercase()
+                        .contains(&query)
+                })
+                .copied()
+                .collect::<Vec<_>>();
+            (*area, rows)
+        })
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect()
 }
 
 /// The file name of the window binary built from this crate. The bare `rosm2`
@@ -131,6 +217,8 @@ pub enum Modal {
     Reset,
     /// The launch arguments form of Open simulation… (#326).
     LaunchArguments,
+    /// Help → Keyboard shortcuts: a search field and the grouped table (#355).
+    Shortcuts,
 }
 
 /// The reset confirmation's title and the amber sentence before the
@@ -2644,6 +2732,8 @@ pub enum InputField {
     LogFilter,
     /// The launch arguments form of Open simulation… (#326).
     LaunchArguments,
+    /// The Keyboard shortcuts modal's search field (#355).
+    ShortcutSearch,
 }
 impl InputField {
     /// The stable id of the field's element and accessibility node.
@@ -2653,6 +2743,7 @@ impl InputField {
             Self::Arguments => "program-arguments",
             Self::LogFilter => "log-filter",
             Self::LaunchArguments => "modal-launch-arguments",
+            Self::ShortcutSearch => "modal-shortcut-search",
         }
     }
     /// The id of the message node under the field.
@@ -2662,6 +2753,7 @@ impl InputField {
             Self::Arguments => "program-arguments-error",
             Self::LogFilter => "log-filter-error",
             Self::LaunchArguments => "modal-launch-arguments-error",
+            Self::ShortcutSearch => "modal-shortcut-search-error",
         }
     }
 }
@@ -5406,6 +5498,10 @@ pub fn drag_command(
     }
 }
 
+/// The tooltip and VoiceOver value of the Scene's `generation N` (#355),
+/// from the glossary's run generation.
+pub const GENERATION_TOOLTIP: &str = "A run generation is one period of the run with the same world and time. Reset world starts the next generation and keeps the earlier history.";
+
 /// The Scene view's camera toolbar (#152, #352). Orbit and Pan are the
 /// left button's drag modes, one always selected; the others are each one
 /// scene worker command.
@@ -5482,14 +5578,19 @@ impl WorkbenchState {
             .filter_map(|e| e["id"].as_u64())
             .find(|model| links.get(model).is_some_and(|&n| n >= 2))
     }
-    /// The label an action shows: Follow reads `Stop following` while on,
-    /// and Select robot says when nothing is selected and no robot is
-    /// found (#260).
-    pub fn camera_label(&self, action: CameraAction, selected: Option<u64>) -> &'static str {
+    /// Why Select robot is unavailable: nothing is selected and no robot is
+    /// found (#260). Its tooltip and VoiceOver value (#355).
+    pub fn camera_unavailable(
+        &self,
+        action: CameraAction,
+        selected: Option<u64>,
+    ) -> Option<&'static str> {
+        (action == CameraAction::SelectRobot && selected.is_none() && self.robot().is_none())
+            .then_some("No robot selected")
+    }
+    /// The label an action shows: Follow reads `Stop following` while on.
+    pub fn camera_label(&self, action: CameraAction) -> &'static str {
         match action {
-            CameraAction::SelectRobot if selected.is_none() && self.robot().is_none() => {
-                "Select robot, none selected"
-            }
             CameraAction::Follow if self.following().is_some() => "Stop following",
             action => action.label(),
         }

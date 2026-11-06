@@ -23,8 +23,10 @@ Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts th
 selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
 simulation is open and not started; Close simulation in the Simulation group closes it, started or not. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
-The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector, Cmd-Option-O toggles the
-run output, Cmd-0 toggles the sidebar and Cmd-\ opens or closes the split view (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
+The Help menu also lists Keyboard shortcuts and About ROSM-2. Keyboard shortcuts opens an in-window modal with a search
+field and the shortcuts by area; the search matches the area, the keys and the action (#355). Cmd-Option-I toggles the Inspector, Cmd-Option-O toggles the
+run output, Cmd-0 toggles the sidebar and Cmd-\ opens or closes the split view (see [Layout](#layout)). Cmd-1 to Cmd-5 select
+Packages, Graph, Scene, Runs and Recordings in the pane that has focus, with the swap rule of the view tabs. Tab/Shift-Tab navigate controls; Return/Space
 activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
@@ -1032,8 +1034,8 @@ for the current state. The menus are set again after each toggle, so the labels
 follow the state.
 
 Each region has a toggle button whose label carries the state. The inspector
-header holds the button "Hide inspector". A collapsed inspector is not painted
-at all, so the tab row ends with the button "Show inspector". The run output
+header holds the button "Hide Inspector". A collapsed inspector is not painted
+at all, so the tab row ends with the button "Show Inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
 output keeps its one-line header with the title, the tabs, the run selector, the
 Filter and the button, and drops the log list. The fault banner does not collapse.

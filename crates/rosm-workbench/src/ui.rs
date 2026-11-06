@@ -17,11 +17,12 @@ use crate::settings::{
 use crate::state::{Axis, drag_command};
 use crate::state::{
     CAPABILITIES, CameraAction, EVALUATION_RUN, EVALUATION_TITLE, EXTERNAL_OWNERSHIP,
-    FailureAction, GraphSelection, Inspector, LAUNCH_FORM_BODY, LAUNCH_FORM_OPEN,
-    LAUNCH_FORM_TITLE, LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity,
-    ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES, SceneView, SelectedNode,
-    StartOperation, StatusNode, Tone, View, WorkbenchState, World, arguments_field_label,
-    capability_tone, choose_launch_value, join_arguments, launch_argument_row, launch_form_pairs,
+    FailureAction, GENERATION_TOOLTIP, GraphSelection, Inspector, LAUNCH_FORM_BODY,
+    LAUNCH_FORM_OPEN, LAUNCH_FORM_TITLE, LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag,
+    ProgramIdentity, ResetDialog, SHORTCUTS_EMPTY, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
+    SceneView, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
+    arguments_field_label, capability_tone, choose_launch_value, join_arguments,
+    launch_argument_row, launch_form_pairs, shortcuts_matching,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -72,7 +73,6 @@ fn ui_font() -> Font {
         style: FontStyle::Normal,
     }
 }
-/// The keyboard shortcuts and what they do, for the Help menu.
 /// The height of one sidebar row: 4 px above and below a 13 px line (#148).
 const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_HEIGHT;
 /// `1 node`, `3 nodes`: a sidebar heading's count.
@@ -107,7 +107,6 @@ fn count(n: usize, noun: &str) -> String {
         format!("{n} {noun}s")
     }
 }
-const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run (a started run)\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-0  Show or hide the sidebar\nCmd-\\  Split right or close the split\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
 /// The command the one Start control sends (#146).
 fn start_command(operation: StartOperation) -> Command {
@@ -210,6 +209,7 @@ fn placeholder(field: Field) -> &'static str {
         Field::Arguments => NO_ARGUMENTS,
         Field::LogFilter => "severity, node, text",
         Field::LaunchArguments => "name:=value",
+        Field::ShortcutSearch => "Key or action",
     }
 }
 #[derive(Clone, Copy)]
@@ -255,8 +255,6 @@ struct Workbench {
     camera_mode: CameraAction,
     /// The inspector lists what the scene worker did not render (#352).
     scene_diagnostics_shown: bool,
-    /// The pointer is over the Scene frame chip, which shows its sentence.
-    frame_chip_hovered: bool,
     raw_message: bool,
     view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
@@ -296,8 +294,8 @@ struct Workbench {
     /// The diagram frame's size and pan, so `Fit` and a new selection
     /// scroll it to the top-left (#174).
     graph_scroll: ScrollHandle,
-    /// The disabled control under the pointer, whose reason shows above it
-    /// (#174, #175).
+    /// The disabled control or the chip under the pointer, whose reason or
+    /// sentence shows above it (#174, #175, #352).
     hovered_unavailable: Option<&'static str>,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
@@ -314,6 +312,8 @@ struct Workbench {
     /// The launch arguments form (#326): its field, its refusal and the ids
     /// of the form and the evaluation request already shown.
     launch_arguments_field: ValueField,
+    /// The Keyboard shortcuts modal's search field (#355).
+    shortcut_search: ValueField,
     launch_form_error: Option<String>,
     launch_form_seen: u64,
     evaluation_seen: u64,
@@ -471,7 +471,6 @@ impl Workbench {
             banner_details: false,
             camera_mode: CameraAction::Orbit,
             scene_diagnostics_shown: false,
-            frame_chip_hovered: false,
             raw_message: false,
             view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
@@ -505,6 +504,7 @@ impl Workbench {
             modal_focus_pending: false,
             reset_dialog: ResetDialog::default(),
             launch_arguments_field: ValueField::new(cx),
+            shortcut_search: ValueField::new(cx),
             launch_form_error: None,
             launch_form_seen: 0,
             evaluation_seen: 0,
@@ -939,6 +939,8 @@ impl Workbench {
             // The window reads the filter text at the next render.
             Field::LogFilter => {}
             Field::LaunchArguments => self.launch_form_error = None,
+            // The modal reads the search text at the next render.
+            Field::ShortcutSearch => {}
         }
     }
     /// The refusal under a field, outlined in the coral tone (#139). The
@@ -973,6 +975,7 @@ impl Workbench {
             Field::Arguments => &self.arguments_field,
             Field::LogFilter => &self.log_filter,
             Field::LaunchArguments => &self.launch_arguments_field,
+            Field::ShortcutSearch => &self.shortcut_search,
         }
     }
     fn field_mut(&mut self, which: Field) -> &mut ValueField {
@@ -981,6 +984,7 @@ impl Workbench {
             Field::Arguments => &mut self.arguments_field,
             Field::LogFilter => &mut self.log_filter,
             Field::LaunchArguments => &mut self.launch_arguments_field,
+            Field::ShortcutSearch => &mut self.shortcut_search,
         }
     }
     /// The field the platform input handler edits: the one with keyboard
@@ -992,6 +996,8 @@ impl Workbench {
             Field::LogFilter
         } else if self.launch_arguments_field.focus.is_focused(window) {
             Field::LaunchArguments
+        } else if self.shortcut_search.focus.is_focused(window) {
+            Field::ShortcutSearch
         } else {
             Field::ParameterValue
         }
@@ -1195,6 +1201,103 @@ impl Workbench {
             .child(div().flex().justify_end().child(self.button(
                 MODAL_CLOSE,
                 label(MODAL_CLOSE),
+                Action::CloseModal,
+                true,
+                cx,
+            )));
+        scrim(panel)
+    }
+    /// The Keyboard shortcuts modal (#355): the capabilities panel with a
+    /// search field and the `SHORTCUTS` rows that match it, by area, then
+    /// Close. Each row is one static text node, keys then action.
+    fn render_shortcuts_modal(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let title = "Keyboard shortcuts";
+        let text = |id: String, label: String| -> AnyElement {
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(self.ax_nodes.clone(), id, label))
+                .into_any_element()
+        };
+        let mut table = div().flex().flex_col().gap(px(tokens::SECTION_GAP));
+        let areas = shortcuts_matching(&self.shortcut_search.content);
+        if areas.is_empty() {
+            table = table.child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child(text("modal-empty".into(), SHORTCUTS_EMPTY.into())),
+            );
+        }
+        for (area, rows) in areas {
+            let mut group = div().flex().flex_col().text_size(px(SIZE_SECONDARY)).child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .pb(px(tokens::HEADING_GAP))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(text(format!("modal-area-{area}"), area.into())),
+            );
+            for (keys, action) in rows {
+                group = group.child(
+                    div()
+                        .relative()
+                        .flex()
+                        .py(px(tokens::HEADING_GAP))
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .w(relative(0.3))
+                                .flex_shrink_0()
+                                .font_family(tokens::MONO_FAMILY)
+                                .child(keys),
+                        )
+                        .child(div().flex_1().min_w_0().child(action))
+                        .child(static_text_node(
+                            self.ax_nodes.clone(),
+                            format!("modal-shortcut-{keys}"),
+                            format!("{keys}, {action}"),
+                        )),
+                );
+            }
+            table = table.child(group);
+        }
+        let width = tokens::MODAL_MAX_WIDTH.min(f32::from(viewport.width) * 0.92);
+        let panel = div()
+            .id("modal-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SECTION_GAP))
+            .w(px(width))
+            .max_h(px(f32::from(viewport.height) * 0.8))
+            .overflow_y_scroll()
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                title.into(),
+            ))
+            .child(
+                div()
+                    .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text("modal-title".into(), title.into())),
+            )
+            .child(self.value_field_element(
+                Field::ShortcutSearch,
+                true,
+                "Search shortcuts".into(),
+                cx,
+            ))
+            .child(table)
+            .child(div().flex().justify_end().child(self.button(
+                MODAL_CLOSE,
+                "Close",
                 Action::CloseModal,
                 true,
                 cx,
@@ -2849,7 +2952,12 @@ impl Workbench {
             .bg(rgb(DEEP))
             .child(breadcrumb);
         if let Some(generation) = hud.generation {
-            top = top.child(self.text_block(format!("generation {generation}")));
+            let chip = StatusNode {
+                id: "scene-generation",
+                label: format!("generation {generation}"),
+                tone: Tone::Plain,
+            };
+            top = top.child(self.frame_chip(chip, GENERATION_TOOLTIP.into(), cx));
         }
         // The camera toolbar (#352) on an opaque backing, so it keeps its
         // contrast on a light world (#260).
@@ -2863,7 +2971,12 @@ impl Workbench {
         let live = self.state.frame.is_some();
         for action in CameraAction::ALL {
             let id = SharedString::from(format!("camera-{action:?}"));
-            let label = self.state.camera_label(action, self.selected_entity);
+            let label = self.state.camera_label(action);
+            // Select robot with nothing to select says why (#355).
+            if let Some(reason) = self.state.camera_unavailable(action, self.selected_entity) {
+                actions = actions.child(self.unavailable("camera-SelectRobot", label, reason, cx));
+                continue;
+            }
             if action.is_mode() {
                 actions =
                     actions.child(self.button(id, label, Action::CameraMode(action), live, cx));
@@ -2905,7 +3018,7 @@ impl Workbench {
             status = status.child(
                 self.control(
                     "scene-not-rendered".into(),
-                    format!("{count}. Show the list in the inspector."),
+                    format!("{count}. Show the list in the Inspector."),
                     div()
                         .id("scene-not-rendered")
                         .relative()
@@ -3063,9 +3176,9 @@ impl Workbench {
         }
         gizmo.into_any_element()
     }
-    /// The frame chip (#352): `25/26 fps` in mono, amber below 90 %. A
-    /// hover shows the full sentence above it, which is also its
-    /// VoiceOver value.
+    /// A mono chip with a sentence (#352): the frame chip `25/26 fps`, amber
+    /// below 90 %, and the run generation (#355). A hover shows the
+    /// sentence above it, which is also its VoiceOver value.
     fn frame_chip(&self, chip: StatusNode, sentence: String, cx: &mut Context<Self>) -> AnyElement {
         let nodes = self.ax_nodes.clone();
         let (id, label) = (chip.id, chip.label.clone());
@@ -3079,8 +3192,12 @@ impl Workbench {
             .font_family(tokens::MONO_FAMILY)
             .text_size(px(SIZE_SECONDARY))
             .text_color(rgb(tokens::color(chip.tone.tokens().text)))
-            .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
-                view.frame_chip_hovered = *hovered;
+            .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                if *hovered {
+                    view.hovered_unavailable = Some(id);
+                } else if view.hovered_unavailable == Some(id) {
+                    view.hovered_unavailable = None;
+                }
                 cx.notify();
             }))
             .child(chip.label)
@@ -3107,7 +3224,7 @@ impl Workbench {
                 .inset_0()
                 .size_full(),
             )
-            .when(self.frame_chip_hovered, |el| {
+            .when(self.hovered_unavailable == Some(id), |el| {
                 el.child(
                     div().absolute().top_0().left_0().child(
                         deferred(
@@ -5603,12 +5720,18 @@ impl Render for Workbench {
             Modal::Capabilities => self.render_capabilities_modal(window.viewport_size(), cx),
             Modal::Reset => self.render_reset_modal(window.viewport_size(), cx),
             Modal::LaunchArguments => self.render_launch_modal(window.viewport_size(), cx),
+            Modal::Shortcuts => self.render_shortcuts_modal(window.viewport_size(), cx),
         });
         if self.modal_focus_pending && modal.is_some() {
+            // The search field of Keyboard shortcuts takes focus (#355).
+            let first = match self.modal.open_modal() {
+                Some(Modal::Shortcuts) => Field::ShortcutSearch.id(),
+                _ => MODAL_CLOSE,
+            };
             let close = self
                 .ax_registry
                 .borrow()
-                .get(MODAL_CLOSE)
+                .get(first)
                 .map(|(_, focus, _)| focus.clone());
             if let Some(close) = close {
                 close.focus(window);
@@ -5733,7 +5856,18 @@ impl Render for Workbench {
                             }
                         }
                         "." if view.state.shortcut_stops() => view.controller.send(Command::Stop),
-                        _ => {}
+                        // Cmd-1 to Cmd-5 select a view in the pane that has
+                        // focus; the swap rule is the tabs' (#355).
+                        key => {
+                            if let Some(selected) = View::from_key(key) {
+                                let action = if view.split_focused && view.layout.split.is_some() {
+                                    Action::SplitView(selected)
+                                } else {
+                                    Action::View(selected)
+                                };
+                                view.invoke(action, window, cx);
+                            }
+                        }
                     }
                 }
             }))
@@ -6613,19 +6747,14 @@ pub fn run(startup: Startup) {
                 }
             });
         });
-        // shortcut: native alerts, not the in-window modal (#145 built it for
-        // Supported capabilities only); move both into it when a ticket asks.
         cx.on_action(move |_: &ShowShortcuts, cx| {
-            let _ = workbench.update(cx, |_, window, cx| {
-                drop(window.prompt(
-                    PromptLevel::Info,
-                    "Keyboard shortcuts",
-                    Some(SHORTCUTS),
-                    &["Close"],
-                    cx,
-                ));
+            let _ = workbench.update(cx, |view, window, cx| {
+                view.shortcut_search.set_content(String::new());
+                view.open_modal(Modal::Shortcuts, window, cx)
             });
         });
+        // shortcut: About is a native alert, not the in-window modal; move it
+        // when a ticket asks.
         cx.on_action(move |_: &ShowAbout, cx| {
             let _ = workbench.update(cx, |_, window, cx| {
                 let version = format!("Version {}", env!("CARGO_PKG_VERSION"));

@@ -1423,7 +1423,7 @@ mod layout {
         let layout = Layout::default();
         assert!(!layout.inspector_collapsed);
         assert!(!layout.run_output_collapsed);
-        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.inspector_button_label(), "Hide Inspector");
         assert_eq!(layout.run_output_button_label(), "Hide run output");
         assert_eq!(layout.inspector_menu_label(), "Hide Inspector");
         assert_eq!(layout.run_output_menu_label(), "Hide Run Output");
@@ -1435,7 +1435,7 @@ mod layout {
         layout.toggle_inspector();
         assert!(layout.inspector_collapsed);
         assert!(!layout.run_output_collapsed);
-        assert_eq!(layout.inspector_button_label(), "Show inspector");
+        assert_eq!(layout.inspector_button_label(), "Show Inspector");
         assert_eq!(layout.inspector_menu_label(), "Show Inspector");
         assert_eq!(layout.run_output_button_label(), "Hide run output");
         layout.toggle_inspector();
@@ -1446,7 +1446,7 @@ mod layout {
         assert!(layout.run_output_collapsed);
         assert_eq!(layout.run_output_button_label(), "Show run output");
         assert_eq!(layout.run_output_menu_label(), "Show Run Output");
-        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.inspector_button_label(), "Hide Inspector");
         layout.toggle_run_output();
         assert_eq!(layout, Layout::default());
     }
@@ -1549,6 +1549,70 @@ mod layout {
         assert_eq!(one.select_in_split(View::Scene, View::Scene), None);
         assert!(!one.follow_first(View::Scene, View::Graph));
         assert_eq!(one, Layout::default());
+    }
+
+    /// Cmd-1 to Cmd-5 select the five views in tab order; other keys
+    /// select none. In a focused second pane the key follows the tabs' swap
+    /// rule (#355).
+    #[test]
+    fn cmd_one_to_five_select_the_views_in_tab_order() {
+        let keys = ["1", "2", "3", "4", "5"].map(View::from_key);
+        assert_eq!(keys, View::ALL.map(Some));
+        for key in ["0", "6", "b", "", "-1"] {
+            assert_eq!(View::from_key(key), None, "{key:?}");
+        }
+        // Cmd-3 in the second pane while the first shows Scene: they swap.
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        let scene = View::from_key("3").unwrap();
+        assert_eq!(
+            layout.select_in_split(View::Scene, scene),
+            Some(View::Graph)
+        );
+        assert_eq!(layout.split, Some(View::Scene));
+    }
+
+    /// The Keyboard shortcuts search matches the area, the keys or the
+    /// action, ignoring case, and drops the areas with no match (#355).
+    #[test]
+    fn the_shortcut_search_filters_rows_and_drops_empty_areas() {
+        use rosm_workbench::state::{SHORTCUTS, shortcuts_matching};
+        let all = shortcuts_matching("  ");
+        assert_eq!(all.len(), SHORTCUTS.len());
+        let areas: Vec<_> = all.iter().map(|(area, _)| *area).collect();
+        for area in ["Run", "Layout", "Views", "Scene camera", "Terminal"] {
+            assert!(areas.contains(&area), "{area}");
+        }
+        // The new layout and camera keys are listed.
+        let rows: Vec<_> = all.iter().flat_map(|(_, rows)| rows.clone()).collect();
+        for keys in [
+            "Cmd-0",
+            "Cmd-\\",
+            "Cmd-1",
+            "Cmd-5",
+            "Shift+arrows",
+            "+ or -",
+            "Cmd-Option-I",
+            "Cmd-Option-O",
+        ] {
+            assert!(rows.iter().any(|(k, _)| *k == keys), "{keys}");
+        }
+        // An action word, in any case.
+        assert_eq!(
+            shortcuts_matching("ZOOM"),
+            vec![("Scene camera", vec![("+ or -", "Zoom in or out")])]
+        );
+        // An area name keeps its whole area.
+        let terminal = shortcuts_matching("terminal");
+        assert_eq!(terminal.len(), 1);
+        assert_eq!(terminal[0].1.len(), 2);
+        // A key.
+        assert!(
+            shortcuts_matching("cmd-option-i")
+                .iter()
+                .all(|(area, _)| *area == "Layout")
+        );
+        assert!(shortcuts_matching("no such shortcut").is_empty());
     }
 
     /// Each pane is at least 320 px; a double-click sets 50/50 (#351).

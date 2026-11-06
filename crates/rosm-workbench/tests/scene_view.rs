@@ -212,8 +212,12 @@ mod live {
         );
         assert_eq!(focus(None), Some(json!({"command": "focus", "entity": 5})));
         assert_eq!(
-            state.camera_label(CameraAction::SelectRobot, None),
+            state.camera_label(CameraAction::SelectRobot),
             "Select robot"
+        );
+        assert_eq!(
+            state.camera_unavailable(CameraAction::SelectRobot, None),
+            None
         );
         // A world of one-link models has no robot: nothing selected says so.
         let mut flat = state.clone();
@@ -227,9 +231,15 @@ mod live {
             flat.camera_command(CameraAction::SelectRobot, None)
                 .is_none()
         );
+        // The label stays; the tooltip and VoiceOver value say why (#355).
+        assert_eq!(flat.camera_label(CameraAction::SelectRobot), "Select robot");
         assert_eq!(
-            flat.camera_label(CameraAction::SelectRobot, None),
-            "Select robot, none selected"
+            flat.camera_unavailable(CameraAction::SelectRobot, None),
+            Some("No robot selected")
+        );
+        assert_eq!(
+            flat.camera_unavailable(CameraAction::SelectRobot, Some(3)),
+            None
         );
         // The configuration's spawned model wins over a multi-link circuit
         // listed before it (#260).
@@ -269,7 +279,7 @@ mod live {
                 .map(|command| serde_json::to_value(command).unwrap())
         };
         assert_eq!(state.following(), None);
-        assert_eq!(state.camera_label(CameraAction::Follow, None), "Follow");
+        assert_eq!(state.camera_label(CameraAction::Follow), "Follow");
         assert_eq!(
             follow(&state, Some(5)),
             Some(json!({"command": "follow", "entity": 5}))
@@ -280,17 +290,14 @@ mod live {
         );
         state.entities.as_mut().unwrap()["following"] = json!(5);
         assert_eq!(state.following(), Some(5));
-        assert_eq!(
-            state.camera_label(CameraAction::Follow, None),
-            "Stop following"
-        );
+        assert_eq!(state.camera_label(CameraAction::Follow), "Stop following");
         assert_eq!(
             follow(&state, Some(5)),
             Some(json!({"command": "follow", "entity": null}))
         );
         // The worker stopped following, as when the model is gone.
         state.entities.as_mut().unwrap()["following"] = json!(null);
-        assert_eq!(state.camera_label(CameraAction::Follow, None), "Follow");
+        assert_eq!(state.camera_label(CameraAction::Follow), "Follow");
         // With no scene there is nothing to follow.
         assert!(follow(&WorkbenchState::default(), None).is_none());
     }
