@@ -700,6 +700,9 @@ int run(int argc, char **argv) {
             auto grid = color("grid");
             gridMaterial->SetDiffuse(grid);
             gridMaterial->SetEmissive(grid);
+            // shortcut: the ground plane is a world model with its own
+            // material, so it keeps the world's colour; recolour it when a
+            // ticket asks.
             model.sky = color("sky");
             scene->SetBackgroundColor(*model.sky);
           }
