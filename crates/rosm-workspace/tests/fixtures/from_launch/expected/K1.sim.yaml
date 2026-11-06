@@ -3,6 +3,7 @@ version: 3
 world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf
 scope_topics:
 - /hmi/led
+- /hmi/button
 - /hmi/display
 - /navsat
 record_topics: []

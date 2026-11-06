@@ -37,6 +37,7 @@ pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
 
 /// The bridge kind of each type pair: ROS type, Gazebo type, kind and the
 /// direction the kind carries (`true`: Gazebo to ROS). A new kind is one row.
+/// A type pair with a kind for each direction has two rows (#330).
 pub const TYPE_PAIRS: &[(&str, &str, MappingKind, bool)] = &[
     (
         "rosgraph_msgs/msg/Clock",
@@ -105,7 +106,6 @@ pub const TYPE_PAIRS: &[(&str, &str, MappingKind, bool)] = &[
         MappingKind::PointCloud2,
         true,
     ),
-    // shortcut: Int32 Gazebo to ROS has no kind yet (#330); such an entry is skipped by direction.
     (
         "std_msgs/msg/Int32",
         "gz.msgs.Int32",
@@ -122,6 +122,12 @@ pub const TYPE_PAIRS: &[(&str, &str, MappingKind, bool)] = &[
         "sensor_msgs/msg/NavSatFix",
         "gz.msgs.NavSat",
         MappingKind::NavSatFix,
+        true,
+    ),
+    (
+        "std_msgs/msg/Int32",
+        "gz.msgs.Int32",
+        MappingKind::Int32ToRos,
         true,
     ),
 ];
@@ -2462,9 +2468,22 @@ impl<'a> Reader<'a> {
                 true => resolve(&entry.gz_topic, &entry.namespace),
                 false => format!("/{}", entry.gz_topic.trim_start_matches('/')),
             };
-            let Some((_, _, kind, gz_to_ros)) = TYPE_PAIRS
-                .iter()
-                .find(|(r, g, _, _)| *r == ros_type && *g == gz_type)
+            // The row of the entry's direction; else the first, whose skip or drop note names its direction.
+            let rows = || {
+                TYPE_PAIRS
+                    .iter()
+                    .filter(|(r, g, _, _)| *r == ros_type && *g == gz_type)
+            };
+            let Some((_, _, kind, gz_to_ros)) = rows()
+                .find(|(_, _, _, gz_to_ros)| {
+                    entry.direction
+                        == if *gz_to_ros {
+                            Direction::GzToRos
+                        } else {
+                            Direction::RosToGz
+                        }
+                })
+                .or_else(|| rows().next())
             else {
                 self.report
                     .skipped
@@ -2636,6 +2655,7 @@ fn spatial(kind: &MappingKind) -> bool {
             | MappingKind::JointState
             | MappingKind::Int32
             | MappingKind::String
+            | MappingKind::Int32ToRos
     )
 }
 

@@ -609,6 +609,21 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native nav sat subscription failed");
+      } else if (kind == "int32_to_ros") {
+        // The header stamp is 0 when the publisher sets none (#330).
+        std::function<void(const gz::msgs::Int32 &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                Json::Value data;
+                data["data"] = msg.data();
+                state.add(id, stamp(msg.header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native Int32 subscription failed");
       } else if (kind == "twist" || kind == "twist_stamped") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)
