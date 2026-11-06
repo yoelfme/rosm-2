@@ -897,7 +897,8 @@ impl Helpers {
         let label = format!("{}-g{}", helper.name, self.generation);
         let folder = self.directory.join("processes").join(&label);
         fs::create_dir_all(&folder)?;
-        let child = Command::new(&helper.argv[0])
+        let mut command = Command::new(&helper.argv[0]);
+        command
             .args(&helper.argv[1..])
             .env_clear()
             .envs(&self.environment)
@@ -907,9 +908,19 @@ impl Helpers {
             .process_group(0)
             .stdin(Stdio::null())
             .stdout(File::create(folder.join("stdout.log"))?)
-            .stderr(File::create(folder.join("stderr.log"))?)
-            .spawn()
-            .map_err(|e| format!("helper {}: {e}", helper.name))?;
+            .stderr(File::create(folder.join("stderr.log"))?);
+        // SAFETY: only async-signal-safe libc calls run after fork. An
+        // interrupt ignored by this process's parent (a `&` job, #333) must
+        // not make the helper deaf to the stop schedule.
+        let child = unsafe {
+            command.pre_exec(|| {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                libc::signal(libc::SIGTERM, libc::SIG_DFL);
+                Ok(())
+            })
+        }
+        .spawn()
+        .map_err(|e| format!("helper {}: {e}", helper.name))?;
         self.running.push((label, child));
         Ok(())
     }
@@ -2405,7 +2416,12 @@ mod tests {
         let (directory, mut helpers) = helpers_in(
             "after-stop",
             vec![
-                helper("first", "trap 'exit 0' INT; echo armed; sleep 30"),
+                // `wait` runs the trap at once; an interrupt between `echo` and a
+                // foreground `sleep` would wait out the sleep (#333).
+                helper(
+                    "first",
+                    "trap 'kill $!; exit 0' INT; sleep 30 & echo armed; wait",
+                ),
                 after_exit("second", "exit 0", "first"),
             ],
         );
@@ -2559,7 +2575,14 @@ mod tests {
         ));
         fs::create_dir(&directory).unwrap();
         let mut helpers = Helpers::new(
-            vec![helper("quick", "trap 'exit 3' INT; echo armed; sleep 30")],
+            vec![
+                // `wait` runs the trap at once; an interrupt between `echo` and a
+                // foreground `sleep` would wait out the sleep (#333).
+                helper(
+                    "quick",
+                    "trap 'kill $!; exit 3' INT; sleep 30 & echo armed; wait",
+                ),
+            ],
             directory.clone(),
             directory.clone(),
             [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
