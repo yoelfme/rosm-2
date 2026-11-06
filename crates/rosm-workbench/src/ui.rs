@@ -1992,30 +1992,7 @@ impl Workbench {
             // control the way a tooltip at the pointer does (#175), and
             // moves left when the button is near the window's right edge.
             .when(self.hovered_unavailable == Some(id), |el| {
-                el.child(
-                    div().absolute().top_0().left_0().child(
-                        deferred(
-                            anchored()
-                                .anchor(Corner::BottomLeft)
-                                .offset(point(px(0.), px(-4.)))
-                                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
-                                .child(
-                                    div()
-                                        .whitespace_nowrap()
-                                        .px_2()
-                                        .py_1()
-                                        .bg(rgb(theme().raised))
-                                        .border(px(tokens::HAIRLINE))
-                                        .border_color(rgb(theme().line))
-                                        .rounded(px(tokens::RADIUS_CONTROL))
-                                        .text_size(px(SIZE_SECONDARY))
-                                        .text_color(rgb(theme().text))
-                                        .child(reason),
-                                ),
-                        )
-                        .with_priority(1),
-                    ),
-                )
+                el.child(hover_tip(reason))
             });
         self.control_with_value(
             id.into(),
@@ -3358,6 +3335,45 @@ impl Workbench {
         }
         gizmo.into_any_element()
     }
+    /// The second pane's close button: a square with a cross, read as
+    /// Close split by VoiceOver and shown as its tooltip (#350).
+    fn close_split(&self, cx: &mut Context<Self>) -> AnyElement {
+        let id = "close-split";
+        let styled = div()
+            .id(id)
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .size(px(tokens::BUTTON_HEIGHT))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .border_1()
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(theme().text))
+            .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                if *hovered {
+                    view.hovered_unavailable = Some(id);
+                } else if view.hovered_unavailable == Some(id) {
+                    view.hovered_unavailable = None;
+                }
+                cx.notify();
+            }))
+            .child("\u{d7}")
+            .when(self.hovered_unavailable == Some(id), |el| {
+                el.child(hover_tip("Close split"))
+            });
+        self.control(
+            id.into(),
+            "Close split".to_owned(),
+            styled,
+            Action::CloseSplit,
+            true,
+            cx,
+        )
+    }
     /// A mono chip with a sentence (#352): the frame chip `25/26 fps`, amber
     /// below 90 %, and the run generation (#355). A hover shows the
     /// sentence above it, which is also its VoiceOver value.
@@ -3407,30 +3423,7 @@ impl Workbench {
                 .size_full(),
             )
             .when(self.hovered_unavailable == Some(id), |el| {
-                el.child(
-                    div().absolute().top_0().left_0().child(
-                        deferred(
-                            anchored()
-                                .anchor(Corner::BottomLeft)
-                                .offset(point(px(0.), px(-4.)))
-                                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
-                                .child(
-                                    div()
-                                        .whitespace_nowrap()
-                                        .px_2()
-                                        .py_1()
-                                        .bg(rgb(theme().raised))
-                                        .border(px(tokens::HAIRLINE))
-                                        .border_color(rgb(theme().line))
-                                        .rounded(px(tokens::RADIUS_CONTROL))
-                                        .font_family(tokens::UI_FAMILY)
-                                        .text_color(rgb(theme().text))
-                                        .child(sentence),
-                                ),
-                        )
-                        .with_priority(1),
-                    ),
-                )
+                el.child(hover_tip(sentence))
             })
             .into_any_element()
     }
@@ -5798,8 +5791,16 @@ impl Render for Workbench {
                 .items_center()
                 .border_b_1()
                 .border_color(rgb(theme().line));
+            // The tabs clip first, so the close button stays whole (#350).
+            let mut tabs = div()
+                .h_full()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .overflow_hidden();
             for view in View::ALL {
-                strip = strip.child(self.button(
+                tabs = tabs.child(self.button(
                     ("split-tab", view as usize),
                     view.label(),
                     Action::SplitView(view),
@@ -5808,13 +5809,13 @@ impl Render for Workbench {
                 ));
             }
             strip = strip
-                .child(div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
-                    "close-split",
-                    "Close split",
-                    Action::CloseSplit,
-                    true,
-                    cx,
-                )))
+                .child(tabs)
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(PANEL_PADDING_X))
+                        .child(self.close_split(cx)),
+                )
                 .children(show_inspector.take());
             // Until a swap reaches the published state, the first pane shows
             // this view; one view is built in one pane only.
@@ -7043,4 +7044,33 @@ fn number(value: &Value) -> String {
         .as_f64()
         .map(|n| format!("{:.4}", if n.abs() < 0.00005 { 0. } else { n }))
         .unwrap_or_else(|| "unavailable".into())
+}
+
+/// A note just above its control on hover, so it covers no other control
+/// the way a tooltip at the pointer does (#175), moved left near the
+/// window's right edge.
+fn hover_tip(text: impl Into<SharedString>) -> impl IntoElement {
+    div().absolute().top_0().left_0().child(
+        deferred(
+            anchored()
+                .anchor(Corner::BottomLeft)
+                .offset(point(px(0.), px(-4.)))
+                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .px_2()
+                        .py_1()
+                        .bg(rgb(theme().raised))
+                        .border(px(tokens::HAIRLINE))
+                        .border_color(rgb(theme().line))
+                        .rounded(px(tokens::RADIUS_CONTROL))
+                        .font_family(tokens::UI_FAMILY)
+                        .text_size(px(SIZE_SECONDARY))
+                        .text_color(rgb(theme().text))
+                        .child(text.into()),
+                ),
+        )
+        .with_priority(1),
+    )
 }
