@@ -4923,11 +4923,13 @@ impl WorkbenchState {
                 Tone::Amber,
             ),
             // A generation advances only through a reset, so a later
-            // generation at time zero is a completed reset.
+            // generation at time zero is a completed reset. The clock chip
+            // shows the time and the Scene's chip the generation, so the
+            // phrase fits at 1280 px (#350).
             World::Paused => (
                 match (seconds("simulation_ns"), generation) {
                     (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
-                        format!("reset, paused at {time}, generation {g}")
+                        "reset, paused".to_owned()
                     }
                     (Some(time), _) => format!("paused at {time}, observed"),
                     (None, _) => "paused, observed".to_owned(),

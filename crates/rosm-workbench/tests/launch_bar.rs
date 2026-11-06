@@ -96,7 +96,7 @@ fn every_world_phrase() -> Vec<(WorkbenchState, &'static str, Tone)> {
         ),
         (
             simulation(World::Paused, 3, 0, 200_000_000),
-            "reset, paused at 0.000 s, generation 3",
+            "reset, paused",
             Tone::Amber,
         ),
         (

@@ -121,7 +121,7 @@ Terminal tab (**owner decision, issue A**, implemented by issue 100): a shell on
 
 ## 9. Lifecycle phrases (launch bar and header)
 
-Simulation: `none`; `opening <configuration>` (muted); `running, ×0.98 real time`; `pausing, requested` (amber); `paused at 12.400 s, observed` (amber); `resetting, generation 2 → 3` (amber); `reset, paused at 0.000 s, generation 3` (amber); `reset failed, original diagnostic kept` (coral). Owned run: `no owned run active`; `not built yet` (amber); `starting run 4` (muted); `owned run 3, generation 2, running`; `stopping run 3` (amber); `stop escalated, pid 48213 unresolved` (coral); `exited with an error, run 3` (coral). Last command: `/cmd_vel −0.100 m/s at 12.400 s` after a stop; `no command since 12.400 s`; while issue 64 is open, `simulation stopped with the run` (amber).
+Simulation: `none`; `opening <configuration>` (muted); `running, ×0.98 real time`; `pausing, requested` (amber); `paused at 12.400 s, observed` (amber); `resetting, generation 2 → 3` (amber); `reset, paused` (amber; the clock chip shows 0.000 s and the Scene chip the generation); `reset failed, original diagnostic kept` (coral). Owned run: `no owned run active`; `not built yet` (amber); `starting run 4` (muted); `owned run 3, generation 2, running`; `stopping run 3` (amber); `stop escalated, pid 48213 unresolved` (coral); `exited with an error, run 3` (coral). Last command: `/cmd_vel −0.100 m/s at 12.400 s` after a stop; `no command since 12.400 s`; while issue 64 is open, `simulation stopped with the run` (amber).
 
 Stop: terminate, 5 s deadline, kill after 2 s, then report escalation and unresolved pids (release gate wording). Pause and reset are shown as requested until observed.
 
