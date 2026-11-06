@@ -383,8 +383,11 @@ pub const SELECTED_OUTLINE_OFFSET: f32 = 2.;
 const SELECTED_FILL: u32 = DARK.raised;
 pub const DIMMED_BOX_OPACITY: f32 = 0.35;
 pub const DIMMED_EDGE_OPACITY: f32 = 0.3;
-/// 25%, so Fit shows the whole diagram in a split pane (#350).
+/// 25%: `−` and Cmd-wheel may zoom out this far for an overview (#350).
 pub const ZOOM_MIN: f32 = 0.25;
+/// `Fit` stops at 75%, so a node name (12 px) is drawn at 9 px or more;
+/// a larger drawing scrolls (#358).
+pub const ZOOM_FIT_MIN: f32 = 0.75;
 pub const ZOOM_MAX: f32 = 2.;
 pub const ZOOM_STEP: f32 = 0.25;
 pub const ZOOM_DEFAULT: f32 = 1.;
@@ -605,6 +608,7 @@ pub fn record() -> Vec<(&'static str, &'static str, String)> {
         ("graph", "dimmed-box-opacity", number(DIMMED_BOX_OPACITY)),
         ("graph", "dimmed-edge-opacity", number(DIMMED_EDGE_OPACITY)),
         ("graph", "zoom-min", number(ZOOM_MIN)),
+        ("graph", "zoom-fit-min", number(ZOOM_FIT_MIN)),
         ("graph", "zoom-max", number(ZOOM_MAX)),
         ("graph", "zoom-step", number(ZOOM_STEP)),
         ("graph", "zoom-default", number(ZOOM_DEFAULT)),
