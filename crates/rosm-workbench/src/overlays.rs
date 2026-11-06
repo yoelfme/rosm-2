@@ -132,11 +132,14 @@ fn compose(a: &Pose, b: &Pose) -> Pose {
     ]
 }
 
-/// A configuration model's pose, translation then `x y z w`, if it has one.
+/// A configuration model's pose, translation then `x y z w`, if it has one,
+/// on the ground: the spawn height is a drop, and the robot lands at z 0.
 pub fn spawn_pose(model: &Value) -> Option<[f64; 7]> {
     let (position, orientation) = (&model["pose"]["position"], &model["pose"]["orientation"]);
     let items = position.as_array()?.iter().chain(orientation.as_array()?);
-    pose(&Value::Array(items.cloned().collect()))
+    let mut spawn = pose(&Value::Array(items.cloned().collect()))?;
+    spawn[2] = 0.;
+    Some(spawn)
 }
 
 /// The nearest valid range of a LaserScan feed: a non-finite range (the
@@ -582,7 +585,7 @@ mod tests {
     fn the_overlays_start_at_the_robot_spawn_pose_not_the_world_origin() {
         // An F1 car spawned at (10, 0) facing world Y; its odometry starts at zero.
         let half = std::f64::consts::FRAC_1_SQRT_2;
-        let car = json!({"name": "f1", "pose": {"position": [10, 0, 0], "orientation": [0, 0, half, half]}});
+        let car = json!({"name": "f1", "pose": {"position": [10, 0, 0.1], "orientation": [0, 0, half, half]}});
         let mut state = WorkbenchState {
             robot_spawn: spawn_pose(&car),
             ..Default::default()
@@ -601,6 +604,11 @@ mod tests {
         assert!(
             (path[0] - 10.).abs() < 0.03 && (path[1] - 1.).abs() < 0.03,
             "{path:?}"
+        );
+        assert_eq!(
+            spawn_pose(&car).unwrap()[2],
+            0.,
+            "the spawn height is dropped"
         );
         // The odom frame's axes start at the spawn point.
         let x = &geometry["x"]["points"];
