@@ -18,7 +18,7 @@ pub const CORAL: u32 = 0xff8a80;
 pub const SCRIM: u32 = 0x171b1f99;
 
 /// The opaque colors by name.
-pub const COLORS: [(&str, u32); 18] = [
+pub const COLORS: [(&str, u32); 21] = [
     ("ground", GROUND),
     ("panel", PANEL),
     ("raised", RAISED),
@@ -37,6 +37,10 @@ pub const COLORS: [(&str, u32); 18] = [
     ("scene-ground-fill", 0x1d2227),
     ("scene-ground-edge", 0x2c333b),
     ("graph-external-border", 0x6a7582),
+    // The Scene axis gizmo (#352): X red, Y green, Z blue, as ROS, RViz2 and Gazebo draw them.
+    ("axis-x", 0xf26d6d),
+    ("axis-y", 0x7fd17a),
+    ("axis-z", 0x6fa8f5),
 ];
 
 /// The semantic roles, each the name of a color.

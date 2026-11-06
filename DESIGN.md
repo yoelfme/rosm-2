@@ -20,6 +20,9 @@ colors:
   scene-ground-fill: "#1d2227"
   scene-ground-edge: "#2c333b"
   graph-external-border: "#6a7582"
+  axis-x: "#f26d6d"
+  axis-y: "#7fd17a"
+  axis-z: "#6fa8f5"
   scrim: "rgba(23, 27, 31, 0.6)"
 semantic:
   state-settled: "{colors.text}"
@@ -261,7 +264,7 @@ The Scene inspector shows the selected entity name, kind, ID, parent, world posi
 
 ### Scene viewport
 
-The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits, Shift-drag pans, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, plus/minus zoom and zero resets the user camera. Entity buttons below the viewport also select and focus an entity. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
+The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits or pans as the toolbar's Orbit and Pan mode says, Shift-drag and middle-drag pan, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, Shift and arrow keys pan, plus/minus zoom and zero resets the user camera. The pitch stays between 5 and 89 degrees. The live axis gizmo draws X, Y and Z in `axis-x`, `axis-y` and `axis-z`; the frame chip reads `25/26 fps` in mono, amber below 90 %. Entity buttons below the viewport also select and focus an entity. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
 
 ### Output, diagnostics and history
 

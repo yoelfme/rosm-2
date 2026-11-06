@@ -34,10 +34,14 @@ pub struct SceneConfig {
     pub resource_paths: Vec<PathBuf>,
 }
 /// `Follow` moves the camera with the entity each frame; `None` stops (#248).
+/// `Look` turns the camera around its orbit target to an absolute yaw and
+/// pitch (positive looks down) in radians; the worker keeps the pitch
+/// between 5 and 89 degrees (#352).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CameraCommand {
     Orbit { x: f64, y: f64 },
+    Look { yaw: f64, pitch: f64 },
     Pan { x: f64, y: f64 },
     Zoom { amount: f64 },
     Focus { entity: u64 },

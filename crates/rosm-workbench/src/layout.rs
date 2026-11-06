@@ -29,6 +29,8 @@ pub struct Layout {
     pub split: Option<View>,
     /// The first pane's share of the center width.
     pub split_ratio: f32,
+    /// The Scene gesture hint was shown until a camera move (#352).
+    pub camera_hint_seen: bool,
 }
 
 impl Default for Layout {
@@ -42,6 +44,7 @@ impl Default for Layout {
             output_height: None,
             split: None,
             split_ratio: 0.5,
+            camera_hint_seen: false,
         }
     }
 }
