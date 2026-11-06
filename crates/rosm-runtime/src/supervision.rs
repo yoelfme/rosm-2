@@ -226,6 +226,23 @@ fn journaled(request: &Request) -> serde_json::Value {
     row
 }
 
+/// An event as the journal keeps it: a Scene feed (#354), several a second
+/// with a scan's ranges, becomes one row of its topic, type, stamp, item
+/// count and byte size; the parent still gets the full feed (#362).
+fn journaled_event(envelope: &EventEnvelope) -> serde_json::Value {
+    let mut row = serde_json::json!(envelope);
+    if let Event::SceneFeed { feed } = &envelope.event {
+        let items = (feed["ranges"].as_array())
+            .or(feed["transforms"].as_array())
+            .map_or(1, Vec::len);
+        row["event"]["feed"] = serde_json::json!({
+            "topic": feed["topic"], "type": feed["type"], "stamp_ns": feed["stamp_ns"],
+            "summary": {"bytes": feed.to_string().len(), "items": items},
+        });
+    }
+    row
+}
+
 struct Journal {
     file: File,
     start: u64,
@@ -269,7 +286,7 @@ impl Journal {
             },
             event,
         };
-        self.record("event", &envelope)?;
+        self.record("event", journaled_event(&envelope))?;
         self.output
             .try_send(encode(&envelope)?)
             .map_err(|_| "parent output disconnected or saturated")?;
@@ -1341,7 +1358,7 @@ fn supervise_input(
             }
             match guardian.try_recv() {
                 Ok(Input::Message(envelope)) => {
-                    journal.record("guardian_observation", &envelope)?;
+                    journal.record("guardian_observation", journaled_event(&envelope))?;
                     journal.simulation_ns = envelope.stamp.simulation_ns;
                     let event = envelope.event;
                     match &event {
@@ -1489,5 +1506,34 @@ mod journal_tests {
         assert_eq!(row["arguments"]["summary"]["items"], 2);
         assert!(row["arguments"]["summary"]["bytes"].as_u64().unwrap() > 512);
         assert_eq!(row["request_id"], "1");
+    }
+
+    #[test]
+    fn a_scene_feed_event_is_journaled_as_a_summary_without_points() {
+        let feed = serde_json::json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+            "stamp_ns": 7, "ranges": vec![1.5_f64; 360]});
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: Identity {
+                    context_id: "c".into(),
+                    context_generation: 1,
+                    run: None,
+                },
+                origin: "ros_observer".into(),
+                observed_ns: 5,
+                simulation_ns: None,
+            },
+            event: Event::SceneFeed { feed: feed.clone() },
+        };
+        let row = journaled_event(&envelope);
+        let logged = &row["event"]["feed"];
+        assert_eq!(row["event"]["type"], "scene_feed");
+        assert_eq!(logged["topic"], "/scan");
+        assert_eq!(logged["stamp_ns"], 7);
+        assert_eq!(logged["summary"]["items"], 360);
+        assert_eq!(logged["summary"]["bytes"], feed.to_string().len());
+        assert!(logged.get("ranges").is_none());
+        // The evidence checker reads every event row back as an envelope.
+        serde_json::from_value::<EventEnvelope>(row).unwrap();
     }
 }
