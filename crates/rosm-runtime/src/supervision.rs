@@ -209,13 +209,14 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// A request as the journal keeps it: arguments over 512 bytes, such as a
-/// Scene overlay's points at several hertz, become their size and element
-/// count, so the payload does not fill the journal (#350).
+/// A request as the journal keeps it: a Scene `overlay` request over 512
+/// bytes, its points at several hertz, becomes its size and element count,
+/// so the payload does not fill the journal (#350). Other requests stay in
+/// full: the bridge check reads the image stamps of its packets (#362).
 fn journaled(request: &Request) -> serde_json::Value {
     let mut row = serde_json::json!(request);
     let bytes = row["arguments"].to_string().len();
-    if bytes > 512 {
+    if request.operation == "overlay" && bytes > 512 {
         let items = match &request.arguments {
             serde_json::Value::Array(items) => items.len(),
             serde_json::Value::Object(items) => items.len(),
@@ -1506,6 +1507,16 @@ mod journal_tests {
         assert_eq!(row["arguments"]["summary"]["items"], 2);
         assert!(row["arguments"]["summary"]["bytes"].as_u64().unwrap() > 512);
         assert_eq!(row["request_id"], "1");
+        let packets = serde_json::json!({"packets": vec![[0.5_f64, 0.5]; 200]});
+        let exchange = Request {
+            operation: "exchange".into(),
+            ..request(packets.clone())
+        };
+        assert_eq!(
+            journaled(&exchange)["arguments"],
+            packets,
+            "bridge packets stay in full"
+        );
     }
 
     #[test]
