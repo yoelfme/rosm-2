@@ -4417,9 +4417,7 @@ impl WorkbenchState {
         self.graph = None;
         self.sample = None;
         // A new connection forgets the old overlay feed (#354).
-        let overlays = self.scene_overlays;
-        self.set_scene_overlays([false; 3]);
-        self.set_scene_overlays(overlays);
+        self.forget_scene_feed();
         // The connection ends only its own "Connecting …" banner; an error
         // set since then (a failed start) stays shown (#261).
         if self
@@ -4446,7 +4444,16 @@ impl WorkbenchState {
         self.parameters = Parameters::default();
         self.lifecycle = Lifecycle::default();
         self.field_errors.remove(&InputField::ParameterValue);
+        // The worker drops the scan, path and frames drawn from it (#349).
+        self.forget_scene_feed();
         self.diagnostic = Some(diagnostic.into());
+    }
+    /// Forget the overlay feed and keep the overlays turned on; the
+    /// revision changes, so the scene draws the empty layers.
+    fn forget_scene_feed(&mut self) {
+        let overlays = self.scene_overlays;
+        self.set_scene_overlays([false; 3]);
+        self.set_scene_overlays(overlays);
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
         self.historical = Some(run.into());

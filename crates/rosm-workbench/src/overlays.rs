@@ -138,6 +138,13 @@ pub fn nearest_return(scan: &Value) -> Option<f64> {
         .min_by(f64::total_cmp)
 }
 
+/// Now in wall-clock nanoseconds.
+fn received_ns() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
+}
+
 /// Keep a millimetre, so a request stays small.
 fn mm(v: f64) -> f64 {
     (v * 1000.).round() / 1000.
@@ -260,6 +267,9 @@ impl WorkbenchState {
                 else {
                     return;
                 };
+                // An unstamped message is placed at its receipt time, so the
+                // 30 s trim still works (#349).
+                let stamp = if stamp == 0 { received_ns() } else { stamp };
                 if feed.path.back().is_some_and(|(last, _)| *last > stamp) {
                     feed.path.clear();
                 }
@@ -493,6 +503,29 @@ mod tests {
         // The world, base and laser frames each draw an X axis line.
         let x = state.overlay_geometry()["x"]["points"].clone();
         assert_eq!(x.as_array().unwrap().len(), 3 * 2 * 3);
+    }
+
+    #[test]
+    fn an_unstamped_odometry_is_placed_at_its_receipt_time() {
+        let mut state = WorkbenchState::default();
+        state.set_scene_overlays([false, true, false]);
+        state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
+            "stamp_ns": 0, "pose": [1, 0, 0, 0, 0, 0, 1]}));
+        let (stamp, _) = state.scene_feed.path[0];
+        assert!(stamp + PATH_NS > received_ns() && stamp > PATH_NS);
+    }
+
+    #[test]
+    fn a_disconnect_clears_the_drawn_overlays_and_keeps_them_on() {
+        let mut state = WorkbenchState::default();
+        state.set_scene_overlays([false, true, false]);
+        state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
+            "stamp_ns": 5, "pose": [1, 0, 0, 0, 0, 0, 1]}));
+        let revision = state.scene_feed.revision;
+        state.disconnect("Observer stopped.");
+        assert_eq!(state.overlay_geometry()["path"]["points"], json!([]));
+        assert!(state.scene_feed.revision > revision);
+        assert_eq!(state.scene_overlays, [false, true, false]);
     }
 
     #[test]
