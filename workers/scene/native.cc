@@ -20,6 +20,7 @@
 #include <json/json.h>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -120,6 +121,9 @@ struct Scene {
   std::set<uint64_t> seenLights;
   // The server's own resource path list, handed over by the session (#183).
   std::vector<std::string> resourcePaths;
+  // The window's `scene-sky` once it sent a theme (#356); it wins over the
+  // world's background.
+  std::optional<m::Color> sky;
   std::set<std::string> loggedMeshes;
   // Filesystem faults of a periodic sync (#183), kept for the state: the
   // worker stays up and the entities keep their last state.
@@ -332,7 +336,9 @@ struct Scene {
     sensors.clear();
     if (source.has_ambient())
       scene->SetAmbientLight(gz::msgs::Convert(source.ambient()));
-    if (source.has_background())
+    if (sky)
+      scene->SetBackgroundColor(*sky);
+    else if (source.has_background())
       scene->SetBackgroundColor(gz::msgs::Convert(source.background()));
     for (const auto &model : source.model())
       this->model(model, 0);
@@ -464,8 +470,8 @@ int run(int argc, char **argv) {
   camera->SetAntiAliasing(2);
   scene->RootVisual()->AddChild(camera);
   r::OrbitViewController controller(camera);
-  // A 1 m ground grid, so the user sees scale (#352).
-  // shortcut: the colour is the dark `scene-grid` token of tokens.rs; send it from the window when the light theme needs its own value.
+  // A 1 m ground grid, so the user sees scale (#352), in the dark
+  // `scene-grid` token until the window sends its theme (#356).
   auto gridMaterial = scene->CreateMaterial();
   gridMaterial->SetDiffuse(42 / 255., 49 / 255., 57 / 255.);
   gridMaterial->SetEmissive(42 / 255., 49 / 255., 57 / 255.);
@@ -678,6 +684,25 @@ int run(int argc, char **argv) {
           }
           else if (command == "zoom")
             controller.Zoom(std::clamp(finite("amount"), -5.0, 5.0));
+          else if (command == "theme") {
+            auto color = [&](const char *field) {
+              const auto &c = a[field];
+              if (!c.isArray() || c.size() != 3)
+                throw std::runtime_error("theme colour must be three numbers");
+              std::array<double, 3> v;
+              for (unsigned i = 0; i < 3; ++i) {
+                if (!c[i].isNumeric() || !std::isfinite(c[i].asDouble()))
+                  throw std::runtime_error("theme colour must be finite");
+                v[i] = std::clamp(c[i].asDouble(), 0.0, 1.0);
+              }
+              return m::Color(v[0], v[1], v[2]);
+            };
+            auto grid = color("grid");
+            gridMaterial->SetDiffuse(grid);
+            gridMaterial->SetEmissive(grid);
+            model.sky = color("sky");
+            scene->SetBackgroundColor(*model.sky);
+          }
           else if (command == "reset_camera")
             resetCamera();
           else if (command == "follow") {

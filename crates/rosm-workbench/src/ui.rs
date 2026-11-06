@@ -13,7 +13,7 @@ use crate::layout::{
 use crate::overlays::SceneOverlay;
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{
-    PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
+    Appearance, PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
 };
 use crate::state::{Axis, drag_command};
 use crate::state::{
@@ -26,8 +26,7 @@ use crate::state::{
     launch_argument_row, launch_form_pairs, shortcuts_matching,
 };
 use crate::tokens::{
-    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
-    SIZE_BODY, SIZE_SECONDARY, TEXT, TEXT_SECONDARY, VIEW_PADDING,
+    self, PANEL_PADDING_X, ROW_PADDING, SIZE_BODY, SIZE_SECONDARY, VIEW_PADDING, palette as theme,
 };
 use crate::views;
 use gpui::{prelude::*, *};
@@ -60,7 +59,10 @@ actions!(
         ToggleSplit,
         OpenWorkspace,
         ShowShortcuts,
-        ShowAbout
+        ShowAbout,
+        AppearanceSystem,
+        AppearanceLight,
+        AppearanceDark
     ]
 );
 
@@ -232,6 +234,8 @@ struct Workbench {
     /// Which regions are collapsed (#85). The window renders from it and
     /// remembers it per workspace through `settings`.
     layout: Layout,
+    /// View → Appearance, an application setting (#356).
+    appearance: Appearance,
     settings: Result<SettingsStore, String>,
     /// The last settings read or write fault, with the original error text.
     /// It is held here and not in the published state, because every
@@ -466,6 +470,7 @@ impl Workbench {
             state: WorkbenchState::default(),
             state_revision: StateRevision::default(),
             layout: Layout::default(),
+            appearance: Appearance::default(),
             settings: SettingsStore::in_application_support(),
             settings_diagnostic: None,
             workspace_root: None,
@@ -796,7 +801,7 @@ impl Workbench {
         self.controller.send(Command::Split(self.layout.split));
         self.controller
             .send(Command::SceneOverlays(self.layout.scene_overlays));
-        cx.set_menus(menus(self.layout));
+        cx.set_menus(menus(self.layout, self.appearance));
     }
     /// Load the arguments text of the selected program into the field when
     /// the workspace or the program changes (#91). The first program selected
@@ -1054,6 +1059,38 @@ impl Workbench {
             self.save_layout(cx);
         }
     }
+    /// Paint the palette that `appearance` and the macOS appearance of
+    /// `window` select (#356). The Scene worker follows on its next turn.
+    // shortcut: the macOS title bar keeps the system appearance, so Light
+    // or Dark against the system shows a title bar of the other one; set
+    // the NSWindow appearance when GPUI exposes it.
+    fn apply_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let macos_light = matches!(
+            window.appearance(),
+            WindowAppearance::Light | WindowAppearance::VibrantLight
+        );
+        tokens::set_light(self.appearance.is_light(macos_light));
+        cx.set_menus(menus(self.layout, self.appearance));
+        cx.notify();
+    }
+    /// View → Appearance: keep the choice in the app settings and paint it.
+    fn choose_appearance(
+        &mut self,
+        appearance: Appearance,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.appearance = appearance;
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(String::clone)
+            .and_then(|store| store.write_appearance(appearance))
+        {
+            self.settings_diagnostic = Some(format!("Cannot write application settings: {error}"));
+        }
+        self.apply_appearance(window, cx);
+    }
     fn save_layout(&mut self, cx: &mut Context<Self>) {
         if let Some(root) = &self.workspace_root {
             self.settings_diagnostic = self
@@ -1065,7 +1102,7 @@ impl Workbench {
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
         self.controller.send(Command::Split(self.layout.split));
-        cx.set_menus(menus(self.layout));
+        cx.set_menus(menus(self.layout, self.appearance));
         cx.notify();
     }
     /// Open `modal` over the window. The control that has keyboard focus is
@@ -1141,9 +1178,9 @@ impl Workbench {
         };
         let mut table = div().flex().flex_col().text_size(px(SIZE_SECONDARY)).child(
             row(["Capability", "Status", "Notes"].map(|c| text(format!("modal-column-{c}"))))
-                .text_color(rgb(MUTED))
+                .text_color(rgb(theme().muted))
                 .border_b_1()
-                .border_color(rgb(LINE)),
+                .border_color(rgb(theme().line)),
         );
         let rows = crate::state::CAPABILITIES.len();
         for index in 0..rows {
@@ -1157,12 +1194,12 @@ impl Workbench {
                         .child(text(format!("modal-row-{index}-status")))
                         .into_any_element(),
                     div()
-                        .text_color(rgb(tokens::TEXT_SECONDARY))
+                        .text_color(rgb(theme().text_secondary))
                         .child(text(format!("modal-row-{index}-notes")))
                         .into_any_element(),
                 ])
                 .when(index + 1 < rows, |el| {
-                    el.border_b_1().border_color(rgb(RAISED))
+                    el.border_b_1().border_color(rgb(theme().raised))
                 }),
             );
         }
@@ -1179,8 +1216,8 @@ impl Workbench {
             .px(px(VIEW_PADDING[1]))
             .py(px(VIEW_PADDING[0]))
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
             .child(ax_node(
                 self.ax_nodes.clone(),
                 "modal".into(),
@@ -1203,7 +1240,7 @@ impl Workbench {
                         div()
                             .font_family(tokens::MONO_FAMILY)
                             .text_size(px(SIZE_SECONDARY))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme().muted))
                             .child(text("modal-environment".into())),
                     ),
             )
@@ -1234,17 +1271,17 @@ impl Workbench {
         if areas.is_empty() {
             table = table.child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme().muted))
                     .child(text("modal-empty".into(), SHORTCUTS_EMPTY.into())),
             );
         }
         for (area, rows) in areas {
             let mut group = div().flex().flex_col().text_size(px(SIZE_SECONDARY)).child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme().muted))
                     .pb(px(tokens::HEADING_GAP))
                     .border_b_1()
-                    .border_color(rgb(LINE))
+                    .border_color(rgb(theme().line))
                     .child(text(format!("modal-area-{area}"), area.into())),
             );
             for (keys, action) in rows {
@@ -1284,8 +1321,8 @@ impl Workbench {
             .px(px(VIEW_PADDING[1]))
             .py(px(VIEW_PADDING[0]))
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
             .child(ax_node(
                 self.ax_nodes.clone(),
                 "modal".into(),
@@ -1388,8 +1425,8 @@ impl Workbench {
             .px(px(VIEW_PADDING[1]))
             .py(px(VIEW_PADDING[0]))
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
             .text_size(px(SIZE_BODY))
             .child(ax_node(
                 self.ax_nodes.clone(),
@@ -1401,12 +1438,12 @@ impl Workbench {
                 div()
                     .text_size(px(tokens::SIZE_DIALOG_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT))
+                    .text_color(rgb(theme().text))
                     .child(text("modal-title".into(), title)),
             )
             .child(
                 div()
-                    .text_color(rgb(TEXT_SECONDARY))
+                    .text_color(rgb(theme().text_secondary))
                     .child(text("modal-body".into(), LAUNCH_FORM_BODY.into())),
             );
         for (index, argument) in form.declared.iter().enumerate() {
@@ -1428,7 +1465,7 @@ impl Workbench {
                     .child(
                         div()
                             .font_family(tokens::MONO_FAMILY)
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme().muted))
                             .child(text(
                                 format!("modal-argument-{index}"),
                                 launch_argument_row(argument),
@@ -1497,8 +1534,8 @@ impl Workbench {
             .px(px(VIEW_PADDING[1]))
             .py(px(VIEW_PADDING[0]))
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
             .text_size(px(SIZE_BODY))
             .child(ax_node(
                 self.ax_nodes.clone(),
@@ -1514,7 +1551,7 @@ impl Workbench {
             )
             .child(
                 div()
-                    .text_color(rgb(TEXT_SECONDARY))
+                    .text_color(rgb(theme().text_secondary))
                     .child(text("modal-body")),
             );
         if !dialog.external_nodes.is_empty() {
@@ -1531,7 +1568,7 @@ impl Workbench {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .text_color(rgb(AMBER))
+                    .text_color(rgb(theme().amber))
                     .child(text("modal-external"))
                     .child(names),
             );
@@ -1854,7 +1891,7 @@ impl Workbench {
                 .px(px(PANEL_PADDING_X))
                 .border_1()
                 .border_color(transparent_black())
-                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .text_color(rgb(if active { theme().text } else { theme().muted }))
                 .when(active, |el| {
                     el.font_weight(FontWeight::SEMIBOLD).child(
                         div()
@@ -1871,7 +1908,7 @@ impl Workbench {
                 .border_1()
                 .border_color(transparent_black())
                 .underline()
-                .text_color(rgb(if enabled { TEXT } else { MUTED })),
+                .text_color(rgb(if enabled { theme().text } else { theme().muted })),
             // The program picker: the mono name and a chevron, no outline (#146).
             Action::ProgramMenu => base
                 .h(px(tokens::BUTTON_HEIGHT))
@@ -1883,15 +1920,19 @@ impl Workbench {
                 .when(self.state.program_name().is_some(), |el| {
                     el.font_family(tokens::MONO_FAMILY)
                 })
-                .text_color(rgb(if enabled { TEXT } else { MUTED })),
+                .text_color(rgb(if enabled { theme().text } else { theme().muted })),
             _ => base
                 .h(px(tokens::BUTTON_HEIGHT))
                 .px(px(tokens::BUTTON_PADDING_X))
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .border_1()
-                .border_color(rgb(LINE))
-                .text_color(rgb(if enabled { TEXT } else { MUTED }))
-                .bg(rgb(if active || emphasized { RAISED } else { PANEL }))
+                .border_color(rgb(theme().line))
+                .text_color(rgb(if enabled { theme().text } else { theme().muted }))
+                .bg(rgb(if active || emphasized {
+                    theme().raised
+                } else {
+                    theme().panel
+                }))
                 .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM)),
         };
         self.control(
@@ -1905,7 +1946,7 @@ impl Workbench {
                     _ => el.child(label.clone()),
                 })
                 .when(picker, |el| {
-                    el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
+                    el.child(div().text_color(rgb(theme().muted)).child("\u{2304}"))
                 }),
             action,
             enabled,
@@ -1931,10 +1972,10 @@ impl Workbench {
             .px(px(tokens::BUTTON_PADDING_X))
             .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(theme().line))
+            .bg(rgb(theme().panel))
             .text_size(px(SIZE_BODY))
-            .text_color(rgb(MUTED))
+            .text_color(rgb(theme().muted))
             .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
                 if *hovered {
                     view.hovered_unavailable = Some(id);
@@ -1960,12 +2001,12 @@ impl Workbench {
                                         .whitespace_nowrap()
                                         .px_2()
                                         .py_1()
-                                        .bg(rgb(RAISED))
+                                        .bg(rgb(theme().raised))
                                         .border(px(tokens::HAIRLINE))
-                                        .border_color(rgb(LINE))
+                                        .border_color(rgb(theme().line))
                                         .rounded(px(tokens::RADIUS_CONTROL))
                                         .text_size(px(SIZE_SECONDARY))
-                                        .text_color(rgb(TEXT))
+                                        .text_color(rgb(theme().text))
                                         .child(reason),
                                 ),
                         )
@@ -2035,8 +2076,8 @@ impl Workbench {
                 el.cursor_pointer()
                     .track_focus(&focus)
                     .tab_index(0)
-                    .hover(|s| s.bg(rgb(RAISED)))
-                    .focus(|s| s.border_color(rgb(TEXT)))
+                    .hover(|s| s.bg(rgb(theme().raised)))
+                    .focus(|s| s.border_color(rgb(theme().text)))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
@@ -2077,7 +2118,7 @@ impl Workbench {
                 .flex_col()
                 .py(px(tokens::HEADING_GAP))
                 .border_b_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(theme().line))
         };
         let mut workspace = section();
         if self.state.workspace.is_some() {
@@ -2246,13 +2287,13 @@ impl Workbench {
         div()
             .w(px(width))
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(rgb(theme().panel))
             .flex()
             .flex_col()
             .min_h_0()
             .overflow_hidden()
             .border_r_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(theme().line))
             .child(workspace)
             .child(connected)
             .child(environment)
@@ -2280,7 +2321,7 @@ impl Workbench {
             .child(
                 div()
                     .text_size(px(SIZE_SECONDARY))
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme().muted))
                     .child(count),
             )
     }
@@ -2294,7 +2335,7 @@ impl Workbench {
             .px(px(tokens::ROW_PADDING[1]))
             .pb(px(tokens::ROW_PADDING[0]))
             .text_size(px(SIZE_SECONDARY))
-            .text_color(rgb(MUTED))
+            .text_color(rgb(theme().muted))
             .child(text.clone())
             .child(self.static_text_node(format!("text-{index}"), text))
             .into_any_element()
@@ -2319,7 +2360,7 @@ impl Workbench {
             .h(px(SIDEBAR_ROW))
             .px(px(tokens::ROW_PADDING[1]))
             .text_size(px(SIZE_BODY))
-            .when(selected, |el| el.bg(rgb(RAISED)))
+            .when(selected, |el| el.bg(rgb(theme().raised)))
             .child(
                 // gpui 0.2.2 keeps the first measure of unwrapped text, taken
                 // before the row shrinks it; a one-line clamp measures again
@@ -2395,7 +2436,7 @@ impl Workbench {
             .relative()
             .border_1()
             .border_color(transparent_black())
-            .text_color(rgb(if enabled { TEXT } else { MUTED }));
+            .text_color(rgb(if enabled { theme().text } else { theme().muted }));
         self.control(id, label, styled, action, enabled, cx)
     }
     /// The arguments field under the selected program, labelled for it, with
@@ -2436,9 +2477,9 @@ impl Workbench {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .bg(rgb(PANEL))
+                .bg(rgb(theme().panel))
                 .border_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(theme().line))
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .child(self.button(
                     "program-file",
@@ -2487,7 +2528,7 @@ impl Workbench {
         div()
             .relative()
             .text_size(px(size))
-            .text_color(rgb(MUTED))
+            .text_color(rgb(theme().muted))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
             .into_any_element()
@@ -2516,7 +2557,7 @@ impl Workbench {
             .text_size(px(SIZE_BODY))
             .px_4()
             .py_2()
-            .text_color(rgb(AMBER))
+            .text_color(rgb(theme().amber))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
             .into_any_element()
@@ -2557,7 +2598,7 @@ impl Workbench {
                 .flex_shrink_0()
                 .w(px(tokens::HAIRLINE))
                 .h_5()
-                .bg(rgb(LINE))
+                .bg(rgb(theme().line))
         };
         let label = |text: &'static str| div().flex_shrink_0().child(self.text_block(text));
         let small = |text: &'static str| self.sized_text_block(text, SIZE_SECONDARY);
@@ -2572,9 +2613,9 @@ impl Workbench {
             .items_center()
             .gap_2p5()
             .px(px(PANEL_PADDING_X))
-            .bg(rgb(PANEL))
+            .bg(rgb(theme().panel))
             .border_b_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(theme().line))
             .map(|bar| {
                 if f32::from(window.viewport_size().width) < tokens::WRAP_BELOW_WIDTH {
                     bar.flex_wrap()
@@ -2681,7 +2722,7 @@ impl Workbench {
                 .py_0p5()
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .border_1()
-                .border_color(rgb(LINE));
+                .border_color(rgb(theme().line));
             if let Some((sim, wall)) = state.clock() {
                 chip = chip
                     .child(small("sim"))
@@ -2689,7 +2730,7 @@ impl Workbench {
                         div()
                             .flex_shrink_0()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(tokens::TEXT))
+                            .text_color(rgb(theme().text))
                             .child(sim),
                     )
                     .when(wide, |chip| {
@@ -2752,12 +2793,12 @@ impl Workbench {
             .flex_shrink_0()
             .relative()
             .size_full()
-            .bg(rgb(DEEP))
+            .bg(rgb(theme().deep))
             .border_1()
-            .border_color(rgb(DEEP))
+            .border_color(rgb(theme().deep))
             .track_focus(&self.camera_focus)
             .tab_index(0)
-            .focus(|s| s.border_color(rgb(TEXT)))
+            .focus(|s| s.border_color(rgb(theme().text)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, _| {
@@ -2918,7 +2959,7 @@ impl Workbench {
             SceneView::Empty { message, action } => {
                 return div()
                     .size_full()
-                    .bg(rgb(DEEP))
+                    .bg(rgb(theme().deep))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -2941,7 +2982,7 @@ impl Workbench {
             .gap_1()
             .font_family(tokens::MONO_FAMILY)
             .text_size(px(SIZE_BODY))
-            .text_color(rgb(TEXT))
+            .text_color(rgb(theme().text))
             .child(hud.configuration.clone());
         if let Some(model) = &hud.model {
             breadcrumb = breadcrumb.child("/").child(model.clone());
@@ -2971,7 +3012,7 @@ impl Workbench {
             .gap_3()
             .px_1()
             .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(DEEP))
+            .bg(rgb(theme().deep))
             .child(breadcrumb);
         if let Some(generation) = hud.generation {
             let chip = StatusNode {
@@ -2989,7 +3030,7 @@ impl Workbench {
             .gap_2()
             .px_1()
             .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(DEEP));
+            .bg(rgb(theme().deep));
         let live = self.state.frame.is_some();
         for action in CameraAction::ALL {
             let id = SharedString::from(format!("camera-{action:?}"));
@@ -3027,7 +3068,7 @@ impl Workbench {
             div()
                 .px_1()
                 .rounded(px(tokens::RADIUS_CONTROL))
-                .bg(rgb(DEEP))
+                .bg(rgb(theme().deep))
         };
         let gizmo = self.gizmo(live, cx);
         let inset = px(VIEW_PADDING[0]);
@@ -3048,10 +3089,10 @@ impl Workbench {
                         .px_1()
                         .rounded(px(tokens::RADIUS_CONTROL))
                         .border_1()
-                        .border_color(rgb(AMBER))
-                        .bg(rgb(DEEP))
+                        .border_color(rgb(theme().amber))
+                        .bg(rgb(theme().deep))
                         .text_size(px(SIZE_SECONDARY))
-                        .text_color(rgb(AMBER))
+                        .text_color(rgb(theme().amber))
                         .child(count),
                     Action::ToggleSceneDiagnostics,
                     true,
@@ -3072,7 +3113,7 @@ impl Workbench {
                     .line_clamp(1)
                     .font_family(tokens::MONO_FAMILY)
                     .text_size(px(SIZE_SECONDARY))
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme().muted))
                     .child(line.clone())
                     .child(self.static_text_node("scene-rosout".into(), line)),
             )
@@ -3140,9 +3181,9 @@ impl Workbench {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .bg(rgb(PANEL))
+                .bg(rgb(theme().panel))
                 .border_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(theme().line))
                 .rounded(px(tokens::RADIUS_CONTROL));
             for row in self.state.overlay_rows() {
                 let id = SharedString::from(format!("overlay-{:?}", row.overlay));
@@ -3157,7 +3198,7 @@ impl Workbench {
                     .py_1()
                     .rounded(px(tokens::RADIUS_CONTROL))
                     .text_size(px(SIZE_BODY))
-                    .text_color(rgb(if enabled { TEXT } else { MUTED }))
+                    .text_color(rgb(if enabled { theme().text } else { theme().muted }))
                     .child(div().w(px(12.)).child(if row.on { "\u{2713}" } else { "" }))
                     .child(
                         div()
@@ -3222,7 +3263,7 @@ impl Workbench {
             .w(px(SIZE))
             .h(px(SIZE))
             .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(DEEP))
+            .bg(rgb(theme().deep))
             .child(
                 canvas(
                     |_, _, _| (),
@@ -3254,8 +3295,8 @@ impl Workbench {
                         .size(px(10.))
                         .rounded_full()
                         .border_1()
-                        .border_color(rgb(TEXT_SECONDARY))
-                        .bg(rgb(DEEP)),
+                        .border_color(rgb(theme().text_secondary))
+                        .bg(rgb(theme().deep)),
                     Action::Send(Command::Camera(camera.top_down().look())),
                     enabled,
                     cx,
@@ -3304,7 +3345,7 @@ impl Workbench {
             .relative()
             .px_1()
             .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(DEEP))
+            .bg(rgb(theme().deep))
             .font_family(tokens::MONO_FAMILY)
             .text_size(px(SIZE_SECONDARY))
             .text_color(rgb(tokens::color(chip.tone.tokens().text)))
@@ -3353,12 +3394,12 @@ impl Workbench {
                                         .whitespace_nowrap()
                                         .px_2()
                                         .py_1()
-                                        .bg(rgb(RAISED))
+                                        .bg(rgb(theme().raised))
                                         .border(px(tokens::HAIRLINE))
-                                        .border_color(rgb(LINE))
+                                        .border_color(rgb(theme().line))
                                         .rounded(px(tokens::RADIUS_CONTROL))
                                         .font_family(tokens::UI_FAMILY)
-                                        .text_color(rgb(TEXT))
+                                        .text_color(rgb(theme().text))
                                         .child(sentence),
                                 ),
                         )
@@ -3491,24 +3532,24 @@ impl Workbench {
         };
         let header = headers
             .iter()
-            .map(|header| self.cell(*header, false, MUTED))
+            .map(|header| self.cell(*header, false, theme().muted))
             .collect();
         div()
             .flex()
             .flex_col()
-            .child(row(header).border_b_1().border_color(rgb(LINE)))
+            .child(row(header).border_b_1().border_color(rgb(theme().line)))
             .children(rows.into_iter().map(|(raised, cells)| {
                 row(cells)
                     .border_b_1()
-                    .border_color(rgb(RAISED))
-                    .when(raised, |el| el.bg(rgb(RAISED)))
+                    .border_color(rgb(theme().raised))
+                    .when(raised, |el| el.bg(rgb(theme().raised)))
             }))
             .into_any_element()
     }
     fn paragraph(&self, text: &'static str) -> AnyElement {
         div()
             .max_w(px(SIZE_SECONDARY * 35.))
-            .child(self.cell(text, false, TEXT_SECONDARY))
+            .child(self.cell(text, false, theme().text_secondary))
             .into_any_element()
     }
     fn render_packages(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
@@ -3527,7 +3568,7 @@ impl Workbench {
                 ))
                 .into_any_element();
         };
-        content = content.child(self.view_heading(title, self.cell(note, false, MUTED)));
+        content = content.child(self.view_heading(title, self.cell(note, false, theme().muted)));
         let mut entry_index = 0usize;
         let mut entry_cell = |entry: &views::PackageEntry, cx: &mut Context<Self>| {
             entry_index += 1;
@@ -3536,8 +3577,8 @@ impl Workbench {
                     .flex()
                     .flex_wrap()
                     .gap_1()
-                    .child(self.cell(entry.name.clone(), true, TEXT))
-                    .child(self.cell(views::DEFERRED_LAUNCH_FILE, false, MUTED))
+                    .child(self.cell(entry.name.clone(), true, theme().text))
+                    .child(self.cell(views::DEFERRED_LAUNCH_FILE, false, theme().muted))
                     .into_any_element();
             }
             let package = &entry.entry;
@@ -3577,11 +3618,11 @@ impl Workbench {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(
-                            div()
-                                .truncate()
-                                .child(self.cell(package.name.clone(), true, TEXT)),
-                        )
+                        .child(div().truncate().child(self.cell(
+                            package.name.clone(),
+                            true,
+                            theme().text,
+                        )))
                         .children(
                             package
                                 .notes
@@ -3589,10 +3630,10 @@ impl Workbench {
                                 .map(|note| self.sized_text_block(note.clone(), SIZE_SECONDARY)),
                         )
                         .into_any_element(),
-                    self.cell(package.build_type.clone(), false, TEXT),
+                    self.cell(package.build_type.clone(), false, theme().text),
                     programs,
                     launch_files,
-                    self.cell(package.build.clone(), false, TEXT),
+                    self.cell(package.build.clone(), false, theme().text),
                 ],
             ));
         }
@@ -3623,7 +3664,11 @@ impl Workbench {
                     .overflow_hidden()
                     .text_ellipsis()
                     .line_clamp(1)
-                    .child(self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED)),
+                    .child(self.cell(
+                        self.state.graph_note().unwrap_or_default(),
+                        false,
+                        theme().muted,
+                    )),
             );
         for (scope, label) in [
             (views::Scope::AroundSelection, "Around the selection"),
@@ -3638,7 +3683,7 @@ impl Workbench {
                 .border_1()
                 .border_color(transparent_black())
                 .text_size(px(SIZE_SECONDARY))
-                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .text_color(rgb(if active { theme().text } else { theme().muted }))
                 .when(active, |el| el.underline())
                 .child(label);
             header = header.child(self.control(
@@ -3666,7 +3711,7 @@ impl Workbench {
                             div()
                                 .flex_shrink_0()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(self.cell(chosen.name.clone(), true, TEXT)),
+                                .child(self.cell(chosen.name.clone(), true, theme().text)),
                         )
                         .children(chosen.tag.map(ownership_tag))
                     })
@@ -3681,7 +3726,7 @@ impl Workbench {
                                 diagram
                                     .not_drawn
                                     .clone()
-                                    .map(|note| self.cell(note, true, MUTED)),
+                                    .map(|note| self.cell(note, true, theme().muted)),
                             ),
                     )
                     .when(diagram.not_drawn.is_some(), |el| {
@@ -3702,9 +3747,9 @@ impl Workbench {
             .flex_1()
             .min_h(px(tokens::GRAPH_FRAME_MIN_HEIGHT))
             .overflow_scroll()
-            .bg(rgb(tokens::GRAPH_FRAME_BACKGROUND))
+            .bg(rgb(theme().deep))
             .border(px(tokens::HAIRLINE))
-            .border_color(rgb(tokens::GRAPH_FRAME_BORDER));
+            .border_color(rgb(theme().graph_frame_border));
         let frame = if self.state.graph.is_none() {
             frame.p(px(tokens::GRAPH_MARGIN)).child(
                 self.text_block("No live graph snapshot. Select a runtime to observe this domain."),
@@ -3712,14 +3757,14 @@ impl Workbench {
         } else if let Some(empty) = diagram.empty.clone() {
             frame
                 .p(px(tokens::GRAPH_MARGIN))
-                .child(self.cell(empty, false, MUTED))
+                .child(self.cell(empty, false, theme().muted))
         } else {
             frame.child(self.render_diagram(diagram, cx))
         };
         content
             .child(frame)
             .when(!self.state.simulation_open(), |el| {
-                el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
+                el.child(self.cell(views::GRAPH_NO_SIMULATION, false, theme().muted))
             })
             .into_any_element()
     }
@@ -3741,7 +3786,7 @@ impl Workbench {
                 .flex_shrink_0()
                 .w(px(tokens::HAIRLINE))
                 .h(px(tokens::TAG_HEIGHT))
-                .bg(rgb(LINE))
+                .bg(rgb(theme().line))
         };
         let zoom = self.graph_zoom.zoom;
         let text = |id: &'static str| {
@@ -3750,7 +3795,7 @@ impl Workbench {
                 .relative()
                 .flex_shrink_0()
                 .text_size(px(SIZE_SECONDARY))
-                .text_color(rgb(TEXT))
+                .text_color(rgb(theme().text))
         };
         let mut step = |id: &'static str, label: &'static str, ax: &str, action: Action| {
             self.control(
@@ -3766,7 +3811,11 @@ impl Workbench {
             let lines = views::GRAPH_LEGEND.iter().enumerate().map(|(i, line)| {
                 div()
                     .when(i == 0, |el| el.font_weight(FontWeight::SEMIBOLD))
-                    .child(self.cell(*line, false, if i == 0 { TEXT } else { MUTED }))
+                    .child(self.cell(
+                        *line,
+                        false,
+                        if i == 0 { theme().text } else { theme().muted },
+                    ))
             });
             deferred(
                 div()
@@ -3780,9 +3829,9 @@ impl Workbench {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .bg(rgb(tokens::LEGEND_FILL))
+                    .bg(rgb(theme().panel))
                     .border(px(tokens::HAIRLINE))
-                    .border_color(rgb(tokens::LEGEND_BORDER))
+                    .border_color(rgb(theme().line))
                     .rounded(px(tokens::RADIUS_CONTROL))
                     .children(lines),
             )
@@ -3797,10 +3846,10 @@ impl Workbench {
             .justify_center()
             .size(px(tokens::LEGEND_BUTTON_SIZE))
             .border(px(tokens::HAIRLINE))
-            .border_color(rgb(LINE))
+            .border_color(rgb(theme().line))
             .rounded(px(tokens::RADIUS_CONTROL))
             .text_size(px(SIZE_SECONDARY))
-            .text_color(rgb(TEXT))
+            .text_color(rgb(theme().text))
             .child("i");
         div()
             .flex()
@@ -3820,7 +3869,7 @@ impl Workbench {
                     .w(px(tokens::ZOOM_READOUT_WIDTH))
                     .flex()
                     .justify_center()
-                    .child(self.cell(views::zoom_label(zoom), false, MUTED)),
+                    .child(self.cell(views::zoom_label(zoom), false, theme().muted)),
             )
             .child(step(
                 "graph-zoom-in",
@@ -3857,19 +3906,19 @@ impl Workbench {
                     let points = &edge.points;
                     let (stroke, width, opacity) = if edge.highlighted {
                         (
-                            tokens::EDGE_HIGHLIGHT_STROKE,
+                            theme().amber,
                             tokens::EDGE_HIGHLIGHT_WIDTH,
                             tokens::EDGE_HIGHLIGHT_OPACITY,
                         )
                     } else if edge.dimmed {
                         (
-                            tokens::EDGE_STROKE,
+                            theme().graph_external_border,
                             tokens::EDGE_WIDTH,
                             tokens::DIMMED_EDGE_OPACITY,
                         )
                     } else {
                         (
-                            tokens::EDGE_STROKE,
+                            theme().graph_external_border,
                             tokens::EDGE_WIDTH,
                             tokens::EDGE_OPACITY,
                         )
@@ -3964,11 +4013,9 @@ impl Workbench {
         for (i, item) in diagram.boxes.into_iter().enumerate() {
             let id = ElementId::from(("graph-box", i));
             let (fill, border) = match item.kind {
-                views::BoxKind::OwnedNode => (tokens::NODE_BOX_FILL, TEXT),
-                views::BoxKind::ExternalNode => {
-                    (tokens::NODE_BOX_FILL, tokens::NODE_BORDER_EXTERNAL)
-                }
-                views::BoxKind::Topic => (tokens::TOPIC_BOX_FILL, LINE),
+                views::BoxKind::OwnedNode => (theme().panel, theme().text),
+                views::BoxKind::ExternalNode => (theme().panel, theme().graph_external_border),
+                views::BoxKind::Topic => (theme().ground, theme().line),
             };
             let outline =
                 tokens::SELECTED_OUTLINE_OFFSET + tokens::SELECTED_OUTLINE + tokens::HAIRLINE;
@@ -3979,7 +4026,7 @@ impl Workbench {
                 .min_w_0()
                 .overflow_hidden()
                 .text_size(px(tokens::TAG_FONT_SIZE * zoom))
-                .text_color(rgb(MUTED))
+                .text_color(rgb(theme().muted))
                 .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
                 .when_some(item.short_type.clone(), |el, short| {
                     // Only the type truncates; the rate after it stays whole (#173).
@@ -4015,18 +4062,14 @@ impl Workbench {
                 .justify_between()
                 .py(px(tokens::BOX_PADDING[0] * zoom))
                 .px(px(tokens::BOX_PADDING[1] * zoom))
-                .bg(rgb(if item.selected {
-                    tokens::SELECTED_FILL
-                } else {
-                    fill
-                }))
+                .bg(rgb(if item.selected { theme().raised } else { fill }))
                 .border(px(tokens::HAIRLINE))
                 .border_color(rgb(border))
                 .when(item.kind == views::BoxKind::ExternalNode, |el| {
                     el.border_dashed()
                 })
                 .when(item.dimmed, |el| el.opacity(tokens::DIMMED_BOX_OPACITY))
-                .text_color(rgb(TEXT))
+                .text_color(rgb(theme().text))
                 .child(
                     div()
                         .min_w_0()
@@ -4047,7 +4090,7 @@ impl Workbench {
                             .right(px(-outline))
                             .bottom(px(-outline))
                             .border(px(tokens::SELECTED_OUTLINE))
-                            .border_color(rgb(AMBER)),
+                            .border_color(rgb(theme().amber)),
                     )
                 });
             let action = match &item.selection {
@@ -4066,13 +4109,13 @@ impl Workbench {
         drawing.into_any_element()
     }
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
-        content =
-            content.child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, MUTED)));
+        content = content
+            .child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, theme().muted)));
         if self.state.older_records > 0 {
             content = content.child(self.cell(
                 views::older_records(self.state.older_records),
                 false,
-                MUTED,
+                theme().muted,
             ));
         }
         let rows = self
@@ -4082,7 +4125,7 @@ impl Workbench {
             .enumerate()
             .map(|(i, row)| {
                 let output = if row.current {
-                    self.cell(views::RUN_OUTPUT_HERE, false, TEXT)
+                    self.cell(views::RUN_OUTPUT_HERE, false, theme().text)
                 } else {
                     self.button(
                         ("run", i),
@@ -4097,16 +4140,16 @@ impl Workbench {
                     vec![
                         div()
                             .when(row.current, |el| el.font_weight(FontWeight::SEMIBOLD))
-                            .child(self.cell(row.run, false, TEXT))
+                            .child(self.cell(row.run, false, theme().text))
                             .into_any_element(),
                         self.cell(
                             row.generation.map(|g| g.to_string()).unwrap_or_default(),
                             false,
-                            TEXT,
+                            theme().text,
                         ),
-                        self.cell(row.program, true, TEXT),
-                        self.cell(row.started, false, TEXT),
-                        self.cell(row.result, false, TEXT),
+                        self.cell(row.program, true, theme().text),
+                        self.cell(row.started, false, theme().text),
+                        self.cell(row.result, false, theme().text),
                         output,
                     ],
                 )
@@ -4132,7 +4175,7 @@ impl Workbench {
         // `Open` selects an earlier run: its arguments, its original output
         // and the delete action sit under the table (#80, #90).
         if let Some(id) = self.state.historical.clone() {
-            content = content.child(self.cell(id.clone(), true, TEXT));
+            content = content.child(self.cell(id.clone(), true, theme().text));
             if let Some(run) = self.state.historical_record() {
                 content = content.child(self.text_block(arguments_line(&public_arguments(run))));
             }
@@ -4187,10 +4230,10 @@ impl Workbench {
                 (
                     false,
                     vec![
-                        self.cell(row.name, true, TEXT),
-                        self.cell(row.topics, true, TEXT),
-                        self.cell(row.duration, false, TEXT),
-                        self.cell(row.run, false, TEXT),
+                        self.cell(row.name, true, theme().text),
+                        self.cell(row.topics, true, theme().text),
+                        self.cell(row.duration, false, theme().text),
+                        self.cell(row.run, false, theme().text),
                         div()
                             .flex()
                             .gap_3()
@@ -4236,7 +4279,7 @@ impl Workbench {
                     .child(
                         div()
                             .text_size(px(SIZE_SECONDARY))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme().muted))
                             .child(self.inspector_kind()),
                     )
                     .child(self.button(
@@ -4432,7 +4475,7 @@ impl Workbench {
                     div()
                         .text_size(px(tokens::SIZE_DIALOG_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(CORAL))
+                        .text_color(rgb(theme().coral))
                         .child(case.title),
                 );
             for (source, text) in case.evidence {
@@ -4441,12 +4484,17 @@ impl Workbench {
                         .flex()
                         .gap_3()
                         .text_size(px(SIZE_SECONDARY))
-                        .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(source))
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_color(rgb(theme().muted))
+                                .child(source),
+                        )
                         .child(
                             div()
                                 .min_w_0()
                                 .font_family(tokens::MONO_FAMILY)
-                                .text_color(rgb(TEXT_SECONDARY))
+                                .text_color(rgb(theme().text_secondary))
                                 .child(text),
                         ),
                 );
@@ -4457,10 +4505,10 @@ impl Workbench {
                     .child(
                         div()
                             .p_2()
-                            .bg(rgb(DEEP))
+                            .bg(rgb(theme().deep))
                             .font_family(tokens::MONO_FAMILY)
                             .text_size(px(SIZE_SECONDARY))
-                            .text_color(rgb(TEXT))
+                            .text_color(rgb(theme().text))
                             .children(lines.into_iter().map(|line| div().child(line))),
                     );
             }
@@ -4488,7 +4536,7 @@ impl Workbench {
             }
             inspector = inspector
                 .child(block.child(links))
-                .child(div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE)));
+                .child(div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(theme().line)));
         }
         inspector
     }
@@ -4513,7 +4561,7 @@ impl Workbench {
         width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
+        let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(theme().line));
         // A node's name has its ownership tag beside it (#166).
         inspector = inspector.child(
             div()
@@ -4526,7 +4574,7 @@ impl Workbench {
                         .font_family(tokens::MONO_FAMILY)
                         .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(TEXT))
+                        .text_color(rgb(theme().text))
                         .child(model.name.clone()),
                 )
                 .children(model.tag.map(ownership_tag)),
@@ -4618,7 +4666,7 @@ impl Workbench {
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .line_clamp(1)
-                                .text_color(rgb(MUTED))
+                                .text_color(rgb(theme().muted))
                                 .when(mono_keys, |el| el.font_family(tokens::MONO_FAMILY))
                                 .child(key.clone()),
                         )
@@ -5024,9 +5072,9 @@ impl Workbench {
         let nodes = self.ax_nodes.clone();
         let value = self.field(which).content.clone();
         let outline = if self.shown_field_error(which).is_some() {
-            CORAL
+            theme().coral
         } else {
-            LINE
+            theme().line
         };
         div()
             .id(id)
@@ -5042,13 +5090,13 @@ impl Workbench {
             .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
             .border_color(rgb(outline))
-            .bg(rgb(GROUND))
+            .bg(rgb(theme().ground))
             .text_size(px(SIZE_BODY))
-            .text_color(rgb(if enabled { TEXT } else { MUTED }))
+            .text_color(rgb(if enabled { theme().text } else { theme().muted }))
             .when(enabled, |el| {
                 el.track_focus(&focus)
                     .cursor(CursorStyle::IBeam)
-                    .focus(|s| s.border_color(rgb(TEXT)))
+                    .focus(|s| s.border_color(rgb(theme().text)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |view, event: &MouseDownEvent, window, cx| {
@@ -5397,7 +5445,7 @@ impl Element for ValueFieldElement {
         let marked_range = field.marked_range.clone();
         let style = window.text_style();
         let (display_text, text_color): (SharedString, Hsla) = if content.is_empty() {
-            (placeholder(self.field).into(), rgb(MUTED).into())
+            (placeholder(self.field).into(), rgb(theme().muted).into())
         } else {
             (content.into(), style.color)
         };
@@ -5445,7 +5493,7 @@ impl Element for ValueFieldElement {
                 None,
                 Some(fill(
                     Bounds::new(point(x, bounds.top()), size(px(2.), height)),
-                    rgb(TEXT),
+                    rgb(theme().text),
                 )),
             )
         } else {
@@ -5461,7 +5509,7 @@ impl Element for ValueFieldElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgb(LINE),
+                    rgb(theme().line),
                 )),
                 None,
             )
@@ -5634,7 +5682,7 @@ impl Render for Workbench {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(rgb(LINE));
+            .border_color(rgb(theme().line));
         for view in View::ALL {
             tabs = tabs.child(self.button(
                 ("tab", view as usize),
@@ -5678,7 +5726,7 @@ impl Render for Workbench {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
-                            .text_color(rgb(AMBER))
+                            .text_color(rgb(theme().amber))
                             .child(line)
                             .child(self.static_text_node(node.id.to_owned(), node.label.clone())),
                     )
@@ -5721,7 +5769,7 @@ impl Render for Workbench {
                 .flex()
                 .items_center()
                 .border_b_1()
-                .border_color(rgb(LINE));
+                .border_color(rgb(theme().line));
             for view in View::ALL {
                 strip = strip.child(self.button(
                     ("split-tab", view as usize),
@@ -5749,7 +5797,7 @@ impl Render for Workbench {
                 .flex()
                 .flex_col()
                 .border_l_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(theme().line))
                 .capture_any_mouse_down(cx.listener(|view, _, _, _| view.split_focused = true))
                 .child(strip)
                 .child(
@@ -5807,7 +5855,7 @@ impl Render for Workbench {
                             .px(px(tokens::LOG_ROW_PADDING[1]))
                             .py_1()
                             .text_size(px(SIZE_SECONDARY))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme().muted))
                             .child(label.clone())
                             .child(self.static_text_node(format!("bridge-bulk-{index}"), label))
                     },
@@ -5891,8 +5939,8 @@ impl Render for Workbench {
             )
             .relative()
             .size_full()
-            .bg(rgb(GROUND))
-            .text_color(rgb(TEXT))
+            .bg(rgb(theme().ground))
+            .text_color(rgb(theme().text))
             .font(ui_font())
             .text_size(px(SIZE_BODY))
             .flex()
@@ -5991,7 +6039,12 @@ impl Render for Workbench {
             // sentence, the graph summary and Open in editor. The run status
             // is shown here only.
             .child({
-                let separator = || div().w(px(tokens::HAIRLINE)).h(px(18.)).bg(rgb(LINE));
+                let separator = || {
+                    div()
+                        .w(px(tokens::HAIRLINE))
+                        .h(px(18.))
+                        .bg(rgb(theme().line))
+                };
                 let mut identity = div()
                     .flex()
                     .items_center()
@@ -6025,9 +6078,9 @@ impl Render for Workbench {
                     .justify_between()
                     .gap_4()
                     .px(px(PANEL_PADDING_X))
-                    .bg(rgb(PANEL))
+                    .bg(rgb(theme().panel))
                     .border_b_1()
-                    .border_color(rgb(LINE))
+                    .border_color(rgb(theme().line))
                     .child(identity)
                     .child(status.child(separator()).child(self.button(
                         "editor",
@@ -6074,9 +6127,9 @@ impl Render for Workbench {
                             div()
                                 .id("inspector-scroll")
                                 .flex_shrink_0()
-                                .bg(rgb(PANEL))
+                                .bg(rgb(theme().panel))
                                 .border_l_1()
-                                .border_color(rgb(LINE))
+                                .border_color(rgb(theme().line))
                                 .overflow_y_scroll()
                                 .child(inspector),
                         )
@@ -6101,7 +6154,7 @@ impl Render for Workbench {
                     .flex()
                     .flex_col()
                     .border_t_1()
-                    .border_color(rgb(LINE))
+                    .border_color(rgb(theme().line))
                     .child(
                         div()
                             .h(px(tokens::BOTTOM_TAB_STRIP_HEIGHT - tokens::HAIRLINE))
@@ -6111,7 +6164,7 @@ impl Render for Workbench {
                             .justify_between()
                             .gap_2()
                             .px(px(PANEL_PADDING_X))
-                            .bg(rgb(PANEL))
+                            .bg(rgb(theme().panel))
                             .child(output_tabs)
                             .child(div().flex_1())
                             .when(self.output_tab != OutputTab::Terminal, |el| {
@@ -6210,9 +6263,9 @@ impl Workbench {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .bg(rgb(PANEL))
+                .bg(rgb(theme().panel))
                 .border_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(theme().line))
                 .rounded(px(tokens::RADIUS_CONTROL));
             for (index, (run, label)) in self.state.journal_runs().into_iter().enumerate() {
                 menu = menu.child(self.button(
@@ -6397,7 +6450,7 @@ impl Workbench {
                     .px_4()
                     .py_1()
                     .border_t_1()
-                    .border_color(rgb(LINE))
+                    .border_color(rgb(theme().line))
                     .child(self.status_block(status))
                     .child(action),
             )
@@ -6613,7 +6666,22 @@ impl Element for TerminalElement {
 
 /// The menu bar for a layout. The View items read Show or Hide for the
 /// current state, so the menus are set again after each toggle.
-fn menus(layout: Layout) -> Vec<Menu> {
+fn menus(layout: Layout, appearance: Appearance) -> Vec<Menu> {
+    // shortcut: GPUI 0.2.2 menu items have no check state, so the chosen
+    // appearance carries a check mark in its label; use a native one when
+    // GPUI has it.
+    let item = |choice: Appearance| {
+        let label = if choice == appearance {
+            format!("\u{2713} {}", choice.label())
+        } else {
+            choice.label().to_owned()
+        };
+        match choice {
+            Appearance::System => MenuItem::action(label, AppearanceSystem),
+            Appearance::Light => MenuItem::action(label, AppearanceLight),
+            Appearance::Dark => MenuItem::action(label, AppearanceDark),
+        }
+    };
     vec![
         Menu {
             name: "ROSM Workbench".into(),
@@ -6634,6 +6702,11 @@ fn menus(layout: Layout) -> Vec<Menu> {
                 MenuItem::action(layout.run_output_menu_label(), ToggleRunOutput),
                 MenuItem::separator(),
                 MenuItem::action(layout.split_menu_label(), ToggleSplit),
+                MenuItem::separator(),
+                MenuItem::submenu(Menu {
+                    name: "Appearance".into(),
+                    items: Appearance::ALL.map(item).into(),
+                }),
             ],
         },
         Menu {
@@ -6658,7 +6731,7 @@ fn scrim(panel: impl IntoElement) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .bg(rgba(tokens::SCRIM))
+        .bg(rgba(theme().scrim))
         .child(panel)
         .into_any_element()
 }
@@ -6689,10 +6762,14 @@ fn log_row(line: &LogLine, index: usize, nodes: Rc<RefCell<Vec<AxNode>>>) -> Any
         .px(px(tokens::LOG_ROW_PADDING[1]))
         .py(px(tokens::LOG_ROW_PADDING[0]))
         .text_size(px(SIZE_SECONDARY))
-        .child(cell(stamp).text_color(rgb(MUTED)).child(line.stamp.clone()))
+        .child(
+            cell(stamp)
+                .text_color(rgb(theme().muted))
+                .child(line.stamp.clone()),
+        )
         .child(
             cell(source)
-                .text_color(rgb(MUTED))
+                .text_color(rgb(theme().muted))
                 .child(line.source.word()),
         )
         .child(
@@ -6779,7 +6856,7 @@ pub fn run(startup: Startup) {
                 Some("Workbench && !ValueField && !Terminal"),
             ),
         ]);
-        cx.set_menus(menus(Layout::default()));
+        cx.set_menus(menus(Layout::default(), Appearance::default()));
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -6807,6 +6884,26 @@ pub fn run(startup: Startup) {
                         let subscription = cx.on_blur(&focus, window, |view, _, _| {
                             view.flush_arguments();
                         });
+                        view._subscriptions.push(subscription);
+                        // The palette is set before the first frame and
+                        // follows macOS while System is chosen (#356).
+                        match view
+                            .settings
+                            .as_ref()
+                            .map_err(String::clone)
+                            .and_then(|s| s.read_appearance())
+                        {
+                            Ok(appearance) => view.appearance = appearance,
+                            Err(error) => {
+                                view.settings_diagnostic =
+                                    Some(format!("Cannot read application settings: {error}"))
+                            }
+                        }
+                        view.apply_appearance(window, cx);
+                        let subscription = cx
+                            .observe_window_appearance(window, |view, window, cx| {
+                                view.apply_appearance(window, cx)
+                            });
                         view._subscriptions.push(subscription);
                     });
                     // The close button of the title bar and an application
@@ -6869,6 +6966,14 @@ pub fn run(startup: Startup) {
                 view.open_modal(Modal::Shortcuts, window, cx)
             });
         });
+        let choose = move |appearance: Appearance, cx: &mut App| {
+            let _ = workbench.update(cx, |view, window, cx| {
+                view.choose_appearance(appearance, window, cx)
+            });
+        };
+        cx.on_action(move |_: &AppearanceSystem, cx| choose(Appearance::System, cx));
+        cx.on_action(move |_: &AppearanceLight, cx| choose(Appearance::Light, cx));
+        cx.on_action(move |_: &AppearanceDark, cx| choose(Appearance::Dark, cx));
         // shortcut: About is a native alert, not the in-window modal; move it
         // when a ticket asks.
         cx.on_action(move |_: &ShowAbout, cx| {

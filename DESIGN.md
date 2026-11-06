@@ -23,6 +23,7 @@ colors:
   axis-x: "#f26d6d"
   axis-y: "#7fd17a"
   axis-z: "#6fa8f5"
+  scene-sky: "#0a0f17"
   scrim: "rgba(23, 27, 31, 0.6)"
 semantic:
   state-settled: "{colors.text}"
@@ -58,6 +59,55 @@ terminal:
   ansi-13: "#ebc4f5"
   ansi-14: "#a6e8ef"
   ansi-15: "#f4f7fa"
+colors-light:
+  ground: "#eef1f5"
+  panel: "#f6f8fa"
+  raised: "#fbfcfd"
+  line: "#cdd4dc"
+  text: "#1f2429"
+  text-secondary: "#3a424c"
+  muted: "#56616e"
+  deep: "#e3e8ee"
+  amber: "#8a5300"
+  coral: "#b3261e"
+  scene-grid: "#c3cbd4"
+  scene-box-top: "#c9d0d8"
+  scene-box-side-a: "#b5bec8"
+  scene-box-side-b: "#a3adb8"
+  scene-box-edge: "#7d8894"
+  scene-ground-fill: "#e6eaef"
+  scene-ground-edge: "#cdd4dc"
+  graph-external-border: "#7d8894"
+  axis-x: "#c62828"
+  axis-y: "#2e7d32"
+  axis-z: "#1565c0"
+  scene-sky: "#dfe6ee"
+  scrim: "rgba(31, 36, 41, 0.34901962)"
+terminal-light:
+  terminal-background: "{colors.deep}"
+  terminal-text: "{colors.text}"
+  terminal-cursor: "{colors.text}"
+  terminal-selection: "{colors.line}"
+  ansi-0: "#4b5562"
+  ansi-1: "{colors.coral}"
+  ansi-2: "#2d7a2a"
+  ansi-3: "{colors.amber}"
+  ansi-4: "#1f5fbf"
+  ansi-5: "#8e3fa8"
+  ansi-6: "#16747f"
+  ansi-7: "{colors.text-secondary}"
+  ansi-8: "{colors.muted}"
+  ansi-9: "#c4362c"
+  ansi-10: "#3b8a37"
+  ansi-11: "#8f6400"
+  ansi-12: "#2b6fd6"
+  ansi-13: "#9b4fb8"
+  ansi-14: "#1d8390"
+  ansi-15: "#12161a"
+graph-light:
+  frame-border: "#cdd4dc"
+  edge-stroke: "#7d8894"
+  node-box-border-external: "#7d8894"
 type:
   ui-family: "Instrument Sans"
   ui-weights: "400, 500, 600"
@@ -209,7 +259,7 @@ ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for nativ
 
 ## Colors
 
-The palette is graphite with pale text, and amber and coral are the only two chromatic colors. The front matter holds the v2 token set of the [design package](docs/design/ui-v2/04-tokens.json), and the token module [`tokens.rs`](crates/rosm-workbench/src/tokens.rs) holds the same names and values; a test keeps the three the same. The UI reads every color, radius and family from the token module.
+The palette is graphite with pale text, and amber and coral are the only two chromatic colors. The front matter holds the v2 token set of the [design package](docs/design/ui-v2/04-tokens.json), and the token module [`tokens.rs`](crates/rosm-workbench/src/tokens.rs) holds the same names and values; a test keeps the three the same. The UI reads every color, radius and family from the token module. Every color token is a pair (#356): the `colors` and `terminal` blocks hold the dark values and `colors-light`, `terminal-light` and `graph-light` the light ones, the same cool blue-grey graphite and never pure white, with `amber` and `coral` darkened to WCAG AA (4.5:1) on every light surface. The window follows the macOS appearance; View → Appearance chooses System, Light or Dark for the whole application. `scene-grid` and `scene-sky` go to the Scene worker, so its grid and background follow the palette over the world's own background.
 
 **Roles:** the `semantic` block names what a color means. Settled state is `text`, idle state `muted`, a requested or waiting state `amber` and a failure `coral`. `focus-ring` and `tab-underline` are `text`; `selection-fill` is `raised`, which also marks the current task tab and control hover. No color represents a general success status.
 

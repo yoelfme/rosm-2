@@ -36,7 +36,8 @@ pub struct SceneConfig {
 /// `Follow` moves the camera with the entity each frame; `None` stops (#248).
 /// `Look` turns the camera around its orbit target to an absolute yaw and
 /// pitch (positive looks down) in radians; the worker keeps the pitch
-/// between 5 and 89 degrees (#352).
+/// between 5 and 89 degrees (#352). `Theme` paints the ground grid and the
+/// background, each as red, green and blue from 0 to 1 (#356).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CameraCommand {
@@ -50,6 +51,7 @@ pub enum CameraCommand {
     Visible { visible: bool },
     ResetCamera,
     Follow { entity: Option<u64> },
+    Theme { grid: [f64; 3], sky: [f64; 3] },
 }
 
 /// The three-slot ring of POSIX shared memory the consumer creates and maps

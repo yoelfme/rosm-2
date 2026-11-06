@@ -2081,7 +2081,7 @@ mod run_record_document {
 mod settings_store {
     use rosm_workbench::layout::{Layout, Splitter};
     use rosm_workbench::settings::{
-        PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
+        Appearance, PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
     };
     use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
@@ -2137,6 +2137,41 @@ mod settings_store {
         )
         .unwrap();
         assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+    }
+
+    /// View → Appearance (#356) is one application setting: System by
+    /// default and in an older file, kept across every workspace, and only
+    /// System follows macOS.
+    #[test]
+    fn the_appearance_choice_is_an_app_setting_and_only_system_follows_macos() {
+        let dir = TempDir::new("appearance");
+        let store = dir.store();
+        assert_eq!(store.read_appearance(), Ok(Appearance::System));
+        let root = dir.0.join("workspace-a");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_appearance(Appearance::Light).unwrap();
+        assert_eq!(store.read_appearance(), Ok(Appearance::Light));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert!(
+            fs::read_to_string(store.path())
+                .unwrap()
+                .contains(r#""appearance": "light""#)
+        );
+        fs::write(store.path(), format!(r#"{{"version":{SETTINGS_VERSION}}}"#)).unwrap();
+        assert_eq!(store.read_appearance(), Ok(Appearance::System));
+
+        for (choice, macos_light, light) in [
+            (Appearance::System, true, true),
+            (Appearance::System, false, false),
+            (Appearance::Light, false, true),
+            (Appearance::Dark, true, false),
+        ] {
+            assert_eq!(
+                choice.is_light(macos_light),
+                light,
+                "{choice:?} with macOS light {macos_light}"
+            );
+        }
     }
 
     #[test]
@@ -4963,8 +4998,8 @@ mod console_session_document {
             .strip_prefix("---\n")
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
-        assert_eq!(tokens::TERMINAL.len(), 20);
-        for (name, _, _) in tokens::TERMINAL {
+        assert_eq!(tokens::DARK.terminal.len(), 20);
+        for (name, _, _) in tokens::DARK.terminal {
             let line = format!("\n  {name}: \"");
             assert!(frontmatter.contains(&line), "missing {line:?}");
         }

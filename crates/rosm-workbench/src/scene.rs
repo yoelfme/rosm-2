@@ -1,5 +1,6 @@
 //! One latest immutable frame, a merging camera queue and an independent worker lease.
 use crate::state::{Camera, PublishedState};
+use crate::tokens;
 use rosm_scene::{CameraCommand, SceneConfig, SceneSession};
 use std::{
     sync::{Arc, Mutex, Weak},
@@ -25,6 +26,8 @@ impl SceneHandle {
                 // The overlay revision the worker draws and when it was
                 // sent (#354); `None` once the worker could not draw one.
                 let mut overlaid = Some((0, Instant::now()));
+                // The palette the worker paints its grid and sky in (#356).
+                let mut themed: Option<tokens::Palette> = None;
                 loop {
                     if state
                         .lock()
@@ -71,6 +74,23 @@ impl SceneHandle {
                             if camera != before {
                                 s.camera = camera;
                             }
+                        }
+                    }
+                    let palette = tokens::palette();
+                    if themed.as_ref() != Some(palette) {
+                        themed = Some(*palette);
+                        // The overlay colours are tokens too: draw them again.
+                        overlaid = overlaid.map(|(_, sent)| (u64::MAX, sent));
+                        // A worker that cannot paint a theme keeps the world's colours.
+                        if let Err(error) = session.command(theme(palette)) {
+                            state
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .append_workbench(
+                                    "scene",
+                                    crate::state::Severity::Warn,
+                                    format!("Scene theme not applied: {error}"),
+                                );
                         }
                     }
                     if visible {
@@ -132,6 +152,17 @@ impl SceneHandle {
             &mut self.commands.lock().unwrap_or_else(|e| e.into_inner()),
             command,
         );
+    }
+}
+/// The worker command that paints the grid and the sky of `palette`.
+fn theme(palette: &tokens::Palette) -> CameraCommand {
+    let rgb = |name: &str| {
+        let value = palette.color(name);
+        [16, 8, 0].map(|shift| f64::from((value >> shift) & 0xff) / 255.)
+    };
+    CameraCommand::Theme {
+        grid: rgb("scene-grid"),
+        sky: rgb("scene-sky"),
     }
 }
 /// The command the worker gets for `command`: an orbit step becomes the
