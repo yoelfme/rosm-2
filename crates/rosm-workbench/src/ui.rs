@@ -3074,19 +3074,17 @@ impl Workbench {
             };
             top = top.child(self.frame_chip(chip, GENERATION_TOOLTIP.into(), cx));
         }
-        // The camera toolbar (#352) on an opaque backing, so it keeps its
-        // contrast on a light world (#260). It is one row: a narrow pane
-        // moves all but Orbit and Pan into More (#350).
+        // The camera toolbar (#352) has no backing of its own: each button
+        // keeps its opaque fill, so it reads on a light world (#260, #349).
+        // It is one row: a narrow pane moves all but Orbit and Pan into
+        // More (#350).
         let compact = width < CAMERA_TOOLBAR_COMPACT_BELOW;
         let mut actions = div()
             .flex()
             .flex_shrink_0()
             .ml_auto()
             .items_center()
-            .gap_2()
-            .px_1()
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(theme().deep));
+            .gap_2();
         let live = self.state.frame.is_some();
         for action in CameraAction::ALL
             .into_iter()
