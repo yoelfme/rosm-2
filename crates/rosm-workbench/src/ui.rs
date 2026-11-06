@@ -4762,6 +4762,7 @@ impl Element for ValueFieldElement {
             .shape_line(display_text, font_size, &runs, None);
         // A line wider than the field moves left so the cursor stays in view;
         // paint clips it to the field (#313).
+        // shortcut: the offset follows the cursor each frame, so the line shifts while the cursor moves inside a long line; keep a scroll offset per field when a steady view is wanted.
         let scroll = (line.x_for_index(cursor) + px(2.) - bounds.size.width).max(px(0.));
         let bounds = Bounds::new(
             point(bounds.left() - scroll, bounds.top()),
