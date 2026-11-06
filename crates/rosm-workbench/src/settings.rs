@@ -307,9 +307,13 @@ impl SettingsStore {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|e| self.describe(e))?;
         }
-        let temporary = self
-            .path
-            .with_extension(format!("json.{}.tmp", std::process::id()));
+        // The window and the backend threads both write (#335): one temporary
+        // file each, so a coincident write never mixes two files.
+        let temporary = self.path.with_extension(format!(
+            "json.{}.{:?}.tmp",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         fs::write(&temporary, text).map_err(|e| self.describe(e))?;
         fs::rename(&temporary, &self.path).map_err(|e| {
             let _ = fs::remove_file(&temporary);
