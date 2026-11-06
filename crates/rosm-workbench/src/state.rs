@@ -2974,6 +2974,11 @@ pub struct WorkbenchState {
     /// robots Select robot prefers (#260).
     #[serde(default)]
     pub robot_models: Vec<String>,
+    /// The first spawned model's configured pose, translation then `x y z w`:
+    /// the world pose of its odometry origin, which the Scene overlays offset
+    /// by (#360).
+    #[serde(default)]
+    pub robot_spawn: Option<[f64; 7]>,
     /// The full names of the nodes the last owned run claimed, kept after it
     /// ends so a failure can say which are gone from discovery (#158).
     #[serde(default)]
@@ -3138,6 +3143,7 @@ impl Default for WorkbenchState {
             program_nodes: Vec::new(),
             helper_nodes: Vec::new(),
             robot_models: Vec::new(),
+            robot_spawn: None,
             ended_run_nodes: Vec::new(),
             open_failure: None,
             log: VecDeque::new(),

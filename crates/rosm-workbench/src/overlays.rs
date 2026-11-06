@@ -132,6 +132,13 @@ fn compose(a: &Pose, b: &Pose) -> Pose {
     ]
 }
 
+/// A configuration model's pose, translation then `x y z w`, if it has one.
+pub fn spawn_pose(model: &Value) -> Option<[f64; 7]> {
+    let (position, orientation) = (&model["pose"]["position"], &model["pose"]["orientation"]);
+    let items = position.as_array()?.iter().chain(orientation.as_array()?);
+    pose(&Value::Array(items.cloned().collect()))
+}
+
 /// The nearest valid range of a LaserScan feed: a non-finite range (the
 /// `.inf` and `.nan` spellings, or any non-number) and a range outside
 /// `[range_min, range_max]` are skipped, never an error (#104).
@@ -342,8 +349,9 @@ impl WorkbenchState {
         }
         feed.revision += 1;
     }
-    /// The world frame: the `/odom` message's frame, else `odom`.
-    // shortcut: the odom frame is drawn as the world, true for a robot spawned at the origin (the fsm worlds); compose the robot's spawn pose when a world spawns it elsewhere.
+    /// The odometry frame: the `/odom` message's frame, else `odom`. The
+    /// overlays place it at the robot's spawn pose (#360).
+    // shortcut: assumes odometry starts at zero at spawn (DiffDrive, AckermannSteering); a world-frame odometry such as gz OdometryPublisher would be offset twice, read a world-to-odom transform if one shows up.
     fn world_frame(&self) -> &str {
         self.scene_feed
             .odom
@@ -420,12 +428,15 @@ impl WorkbenchState {
             }
         }
         let [x, y, z] = axes;
+        // Every layer is in the odometry frame; the spawn pose places it in the world (#360).
+        let spawn = self.robot_spawn.unwrap_or(IDENTITY);
+        let world = |points: Vec<[f64; 3]>| points.into_iter().map(move |p| apply(&spawn, p));
         json!({
-            "scan": layer(thin(&scan, SCAN_POINTS), "overlay-scan"),
-            "path": layer(path, "overlay-path"),
-            "x": layer(x, "axis-x"),
-            "y": layer(y, "axis-y"),
-            "z": layer(z, "axis-z"),
+            "scan": layer(world(thin(&scan, SCAN_POINTS).collect()), "overlay-scan"),
+            "path": layer(world(path), "overlay-path"),
+            "x": layer(world(x), "axis-x"),
+            "y": layer(world(y), "axis-y"),
+            "z": layer(world(z), "axis-z"),
         })
     }
     /// "Nearest return 0.42 m" while the `/scan` overlay is on (#354).
@@ -565,6 +576,36 @@ mod tests {
             v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)
         };
         assert!((span(&ys) - AXIS).abs() < 1e-3 && (span(&xs) - AXIS_WIDTH).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_overlays_start_at_the_robot_spawn_pose_not_the_world_origin() {
+        // An F1 car spawned at (10, 0) facing world Y; its odometry starts at zero.
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let car = json!({"name": "f1", "pose": {"position": [10, 0, 0], "orientation": [0, 0, half, half]}});
+        let mut state = WorkbenchState {
+            robot_spawn: spawn_pose(&car),
+            ..Default::default()
+        };
+        state.set_scene_overlays([false, true, true]);
+        state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
+            "stamp_ns": 5, "pose": [1, 0, 0, 0, 0, 0, 1]}));
+        // 1 m forward in odometry is 1 m along world Y from the spawn point.
+        let geometry = state.overlay_geometry();
+        let path: Vec<f64> = geometry["path"]["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        assert!(
+            (path[0] - 10.).abs() < 0.03 && (path[1] - 1.).abs() < 0.03,
+            "{path:?}"
+        );
+        // The odom frame's axes start at the spawn point.
+        let x = &geometry["x"]["points"];
+        assert!((x[0].as_f64().unwrap() - 10.).abs() < 0.04 && x[1].as_f64().unwrap().abs() < 0.04);
+        assert_eq!(spawn_pose(&json!({"name": "ground"})), None);
     }
 
     #[test]
