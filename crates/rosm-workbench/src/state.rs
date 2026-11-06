@@ -2974,6 +2974,11 @@ pub struct WorkbenchState {
     /// robots Select robot prefers (#260).
     #[serde(default)]
     pub robot_models: Vec<String>,
+    /// The first spawned model's configured pose, translation then `x y z w`:
+    /// the world pose of its odometry origin, which the Scene overlays offset
+    /// by (#360).
+    #[serde(default)]
+    pub robot_spawn: Option<[f64; 7]>,
     /// The full names of the nodes the last owned run claimed, kept after it
     /// ends so a failure can say which are gone from discovery (#158).
     #[serde(default)]
@@ -3138,6 +3143,7 @@ impl Default for WorkbenchState {
             program_nodes: Vec::new(),
             helper_nodes: Vec::new(),
             robot_models: Vec::new(),
+            robot_spawn: None,
             ended_run_nodes: Vec::new(),
             open_failure: None,
             log: VecDeque::new(),
@@ -4906,14 +4912,15 @@ impl WorkbenchState {
             // A generation advances only through a reset, so a later
             // generation at time zero is a completed reset. The clock chip
             // shows the time and the Scene's chip the generation, so the
-            // phrase fits at 1280 px (#350).
+            // phrase fits at 1280 px (#350). A plain pause leaves the time to
+            // the chip too and reads `paused` as a run reads `running`, so it
+            // fits beside the program controls at 1280 px (#361).
             World::Paused => (
                 match (seconds("simulation_ns"), generation) {
                     (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
                         "reset, paused".to_owned()
                     }
-                    (Some(time), _) => format!("paused at {time}, observed"),
-                    (None, _) => "paused, observed".to_owned(),
+                    _ => "paused".to_owned(),
                 },
                 Tone::Amber,
             ),

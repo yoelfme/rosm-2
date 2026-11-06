@@ -708,6 +708,7 @@ impl Backend {
             .flatten()
             .filter_map(|model| model["name"].as_str().map(str::to_owned))
             .collect();
+        let robot_spawn = crate::overlays::spawn_pose(&configuration["models"][0]);
         self.edit(|s| {
             s.historical = None;
             s.diagnostic = None;
@@ -716,6 +717,7 @@ impl Backend {
             s.bridge_evidence = None;
             s.helper_nodes = helpers;
             s.robot_models = robot_models;
+            s.robot_spawn = robot_spawn;
         });
         self.world(WorldInput::Configured);
         // The simulation is open: a selected script with an empty

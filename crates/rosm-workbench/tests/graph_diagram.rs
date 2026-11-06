@@ -2,6 +2,7 @@
 // edge and note is read through the diagram model the window draws.
 #![allow(clippy::field_reassign_with_default)]
 use rosm_workbench::state::{GraphSelection, SelectedNode, WorkbenchState};
+use rosm_workbench::tokens::ZOOM_FIT_MIN;
 use rosm_workbench::views::{BoxKind, Diagram, Scope};
 use serde_json::{Value, json};
 
@@ -674,8 +675,10 @@ fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
 const FRAME_1440: (f32, f32) = (842., 390.);
 const FRAME_1280: (f32, f32) = (682., 370.);
 
-/// G1 (#174): `Fit` and a new selection pick the largest zoom from 25% to
-/// 100% at which the whole drawing is inside the frame.
+/// G1 (#174): `Fit` and a new selection pick the largest zoom from 75% (#358) to
+/// 100% at which the whole drawing is inside the frame. A drawing that needs
+/// less than 75% stops there and scrolls (#358): around `/fsm_demo_node` needs
+/// 72% at 1280, around `/ros_gz_bridge` needs 66% at 1440 and 54% at 1280.
 #[test]
 fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
     for selection in [
@@ -688,9 +691,9 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
         for frame in [FRAME_1440, FRAME_1280] {
             let fit = at(1.).fit_zoom(frame);
             let case = format!("{selection:?} in {frame:?}: {fit}");
-            assert!((0.25..=1.).contains(&fit), "{case}");
+            assert!((0.75..=1.).contains(&fit), "{case}");
             let fits = |d: &Diagram| d.width <= frame.0 + 0.01 && d.height <= frame.1 + 0.01;
-            assert!(fits(&at(fit)), "{case}");
+            assert!(fit == ZOOM_FIT_MIN || fits(&at(fit)), "{case}");
             assert!(
                 fit == 1. || !fits(&at(fit + 0.01)),
                 "{case} is not the largest"
@@ -699,7 +702,7 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
         // The fsm demo is wider than the 1280 frame at 100% (#171 review).
         assert!(at(1.).fit_zoom(FRAME_1280) < 1.);
     }
-    // A drawing that fits stays at 100%; one that needs less than 25% stops there (#350).
+    // A drawing that fits stays at 100%; one that needs less than 75% stops there (#358).
     let state = fsm_demo();
     assert_eq!(
         state
@@ -709,8 +712,29 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
     );
     assert_eq!(
         state.diagram(Scope::AllTopics, 1.).fit_zoom((100., 100.)),
-        0.25
+        0.75
     );
+}
+
+/// #358: in a split pane at its 320 px minimum, `Fit` keeps every node name
+/// at 9 px or more, and the part of the drawing that does not fit scrolls.
+#[test]
+fn fit_in_a_minimum_split_pane_keeps_node_names_readable() {
+    use rosm_workbench::layout::PANE_MIN_WIDTH;
+    use rosm_workbench::tokens::{SIZE_SECONDARY, VIEW_PADDING};
+    // The pane less the view padding on both sides and the frame's hairlines,
+    // as FRAME_1280 is measured; the height of the 1280 frame.
+    let frame = (PANE_MIN_WIDTH - 2. * VIEW_PADDING[1] - 2., FRAME_1280.1);
+    let state = fsm_demo();
+    for scope in [Scope::AroundSelection, Scope::AllTopics] {
+        let fit = state.diagram(scope, 1.).fit_zoom(frame);
+        assert_eq!(fit, ZOOM_FIT_MIN, "{scope:?}");
+        assert!(fit * SIZE_SECONDARY >= 9., "{scope:?}: {fit}");
+        assert!(
+            state.diagram(scope, fit).width > frame.0,
+            "{scope:?} scrolls"
+        );
+    }
 }
 
 /// G1, G4 (#174): the diagram opens fitted whenever the selection or the

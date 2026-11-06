@@ -150,6 +150,10 @@ enum Action {
     OverlaysMenu,
     /// Open or close the camera toolbar's More menu in a narrow pane (#350).
     CameraMenu,
+    /// Open or close the header's Appearance menu (#349).
+    AppearanceMenu,
+    /// A choice in the header's Appearance menu, as View → Appearance (#349).
+    Appearance(Appearance),
     /// Turn one Scene overlay on or off (#354).
     ToggleOverlay(SceneOverlay),
     ToggleEntityDetails,
@@ -203,8 +207,8 @@ enum Action {
     GraphScope(views::Scope),
     /// Draw the Graph diagram at this zoom factor (#169).
     GraphZoom(f32),
-    /// `Fit`: the zoom that shows the whole drawing, scrolled to the
-    /// top-left (#174).
+    /// `Fit`: the zoom that shows the whole drawing, at least 75% so node
+    /// names stay readable (#358), scrolled to the top-left (#174).
     GraphFit,
     /// Open or close the Graph legend popover (#169).
     GraphLegend,
@@ -305,6 +309,8 @@ struct Workbench {
     overlays_menu: bool,
     /// The camera toolbar's More menu is open (#350).
     camera_menu: bool,
+    /// The header's Appearance menu is open (#349).
+    appearance_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
     /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
@@ -517,6 +523,7 @@ impl Workbench {
             program_menu: false,
             overlays_menu: false,
             camera_menu: false,
+            appearance_menu: false,
             graph_scope: views::Scope::AroundSelection,
             graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
@@ -1099,11 +1106,10 @@ impl Workbench {
         }
     }
     /// Paint the palette that `appearance` and the macOS appearance of
-    /// `window` select (#356). The Scene worker follows on its next turn.
-    // shortcut: the macOS title bar keeps the system appearance, so Light
-    // or Dark against the system shows a title bar of the other one; set
-    // the NSWindow appearance when GPUI exposes it.
+    /// `window` select (#356), and the title bar with it (#359). The Scene
+    /// worker follows on its next turn.
     fn apply_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
+        set_titlebar_appearance(window, self.appearance, cx);
         let macos_light = matches!(
             window.appearance(),
             WindowAppearance::Light | WindowAppearance::VibrantLight
@@ -1665,6 +1671,11 @@ impl Workbench {
             }
             Action::OverlaysMenu => self.overlays_menu = !self.overlays_menu,
             Action::CameraMenu => self.camera_menu = !self.camera_menu,
+            Action::AppearanceMenu => self.appearance_menu = !self.appearance_menu,
+            Action::Appearance(appearance) => {
+                self.appearance_menu = false;
+                self.choose_appearance(appearance, window, cx);
+            }
             Action::ToggleOverlay(overlay) => {
                 let on = &mut self.layout.scene_overlays[overlay as usize];
                 *on = !*on;
@@ -2113,6 +2124,7 @@ impl Workbench {
                 .as_str()
                 .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
             Action::CameraMode(mode) => *mode == self.camera_mode,
+            Action::Appearance(appearance) => *appearance == self.appearance,
             action => self.top_down_active(action),
         };
         styled
@@ -2790,13 +2802,23 @@ impl Workbench {
                             .child(div().flex_shrink_0().child(self.text_block(wall)))
                     });
             }
+            // The phrase is the clamped div's own text, as the fault
+            // banner's is: a one-line clamp measures again at the final
+            // width, so a cut status ends with the ellipsis (#162, #349).
+            let phrase = state.simulation_phrase();
             bar = bar.child(
                 chip.child(
                     div()
+                        .relative()
                         .min_w_0()
                         .overflow_hidden()
+                        .whitespace_normal()
                         .text_ellipsis()
-                        .child(self.status_block(state.simulation_phrase())),
+                        .line_clamp(1)
+                        .text_size(px(SIZE_BODY))
+                        .text_color(rgb(tokens::color(phrase.tone.tokens().text)))
+                        .child(phrase.label.clone())
+                        .child(self.static_text_node(phrase.id.to_owned(), phrase.label)),
                 ),
             );
         } else {
@@ -3075,19 +3097,17 @@ impl Workbench {
             };
             top = top.child(self.frame_chip(chip, GENERATION_TOOLTIP.into(), cx));
         }
-        // The camera toolbar (#352) on an opaque backing, so it keeps its
-        // contrast on a light world (#260). It is one row: a narrow pane
-        // moves all but Orbit and Pan into More (#350).
+        // The camera toolbar (#352) has no backing of its own: each button
+        // keeps its opaque fill, so it reads on a light world (#260, #349).
+        // It is one row: a narrow pane moves all but Orbit and Pan into
+        // More (#350).
         let compact = width < CAMERA_TOOLBAR_COMPACT_BELOW;
         let mut actions = div()
             .flex()
             .flex_shrink_0()
             .ml_auto()
             .items_center()
-            .gap_2()
-            .px_1()
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(rgb(theme().deep));
+            .gap_2();
         let live = self.state.frame.is_some();
         for action in CameraAction::ALL
             .into_iter()
@@ -3377,6 +3397,72 @@ impl Workbench {
                 "camera-overlays",
                 "Overlays",
                 Action::OverlaysMenu,
+                true,
+                cx,
+            ))
+            .children(menu)
+            .into_any_element()
+    }
+    /// The header's Appearance button and its menu (#349): System, Light
+    /// and Dark, the same choice as View → Appearance, with a check on the
+    /// current one.
+    fn appearance_control(&self, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.appearance_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                // It takes every click, so nothing under a row acts (#279).
+                .occlude()
+                // A press outside closes it and does nothing more (#349).
+                .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                    view.appearance_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                }))
+                .top(px(tokens::BUTTON_HEIGHT + 4.))
+                .right_0()
+                .min_w(px(tokens::MENU_MIN_WIDTH))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .bg(rgb(theme().panel))
+                .border_1()
+                .border_color(rgb(theme().line))
+                .rounded(px(tokens::RADIUS_CONTROL));
+            for appearance in Appearance::ALL {
+                let id = SharedString::from(format!("appearance-{appearance:?}"));
+                let on = appearance == self.appearance;
+                let styled = div()
+                    .id(id.clone())
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px(px(tokens::BUTTON_PADDING_X))
+                    .py_1()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .text_size(px(SIZE_BODY))
+                    .text_color(rgb(theme().text))
+                    .child(div().w(px(12.)).child(if on { "\u{2713}" } else { "" }))
+                    .child(div().whitespace_nowrap().child(appearance.label()));
+                menu = menu.child(self.control_with_value(
+                    id.into(),
+                    appearance.label().to_owned(),
+                    if on { "Selected" } else { "Not selected" }.to_owned(),
+                    styled,
+                    Action::Appearance(appearance),
+                    true,
+                    cx,
+                ));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .relative()
+            .child(self.button(
+                "appearance",
+                format!("Appearance: {}", self.appearance.label()),
+                Action::AppearanceMenu,
                 true,
                 cx,
             ))
@@ -3813,8 +3899,10 @@ impl Workbench {
     /// boxes; boxes are buttons that select.
     fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
         let diagram = self.state.diagram(self.graph_scope, self.graph_zoom.zoom);
+        // The row wraps, so a split pane keeps the zoom group and Fit (#358).
         let mut header = div()
             .flex()
+            .flex_wrap()
             .items_baseline()
             .gap_3()
             .child(div().font_weight(FontWeight::SEMIBOLD).child("ROS graph"))
@@ -5857,15 +5945,24 @@ impl Render for Workbench {
             Thresholds::DEFAULT,
             self.layout,
         );
+        // The strip and its tabs clip at the pane's edge, so a narrow split
+        // pane keeps them and the banner out of the second pane (#349).
         let mut tabs = div()
             .h(px(sizes.view_strip))
             .flex_shrink_0()
             .flex()
             .items_center()
+            .overflow_hidden()
             .border_b_1()
             .border_color(rgb(theme().line));
+        let mut view_tabs = div()
+            .h_full()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .overflow_hidden();
         for view in View::ALL {
-            tabs = tabs.child(self.button(
+            view_tabs = view_tabs.child(self.button(
                 ("tab", view as usize),
                 view.label(),
                 Action::View(view),
@@ -5873,6 +5970,7 @@ impl Render for Workbench {
                 cx,
             ));
         }
+        tabs = tabs.child(view_tabs);
         // A collapsed inspector has no header, so its Show button sits at the
         // end of the last tab row. The inspector header holds the Hide button.
         let mut show_inspector = self.layout.inspector_collapsed.then(|| {
@@ -6176,12 +6274,14 @@ impl Render for Workbench {
                     && (view.journal_menu
                         || view.program_menu
                         || view.overlays_menu
-                        || view.camera_menu)
+                        || view.camera_menu
+                        || view.appearance_menu)
                 {
                     // Escape closes an open popover and leaves the selection (#173).
                     view.journal_menu = false;
                     view.overlays_menu = false;
                     view.camera_menu = false;
+                    view.appearance_menu = false;
                     if view.program_menu {
                         // Closing removes the arguments field, a write moment (#91).
                         view.flush_arguments();
@@ -6269,13 +6369,19 @@ impl Render for Workbench {
                     .border_b_1()
                     .border_color(rgb(theme().line))
                     .child(identity)
-                    .child(status.child(separator()).child(self.button(
-                        "editor",
-                        "Open in editor",
-                        Action::Send(Command::Editor),
-                        self.state.editor_target().is_some(),
-                        cx,
-                    )))
+                    .child(
+                        status
+                            .child(separator())
+                            .child(self.button(
+                                "editor",
+                                "Open in editor",
+                                Action::Send(Command::Editor),
+                                self.state.editor_target().is_some(),
+                                cx,
+                            ))
+                            // View → Appearance in the window too (#349).
+                            .child(self.appearance_control(cx)),
+                    )
             })
             .child(self.launch_bar(sizes.launch_bar, window, cx))
             .child(
@@ -6863,6 +6969,47 @@ impl Element for TerminalElement {
 
 /// The menu bar for a layout. The View items read Show or Hide for the
 /// current state, so the menus are set again after each toggle.
+/// Give the NSWindow, and so the title bar, the chosen appearance; System
+/// clears it so the window follows macOS (#359). GPUI 0.2.2 has no API for it.
+fn set_titlebar_appearance(window: &Window, appearance: Appearance, cx: &App) {
+    use objc::{class, msg_send, runtime::Object, sel, sel_impl};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    let name = match appearance {
+        Appearance::System => None,
+        Appearance::Light => Some(c"NSAppearanceNameAqua"),
+        Appearance::Dark => Some(c"NSAppearanceNameDarkAqua"),
+    };
+    let view: *mut Object = handle.ns_view.as_ptr().cast();
+    let ns_window: *mut Object = unsafe { msg_send![view, window] };
+    if ns_window.is_null() {
+        return;
+    }
+    let _: *mut Object = unsafe { msg_send![ns_window, retain] };
+    // The change reports back through GPUI's appearance callback, which
+    // borrows the app; so it is set on the next main-loop turn, not here.
+    cx.foreground_executor()
+        .spawn(async move {
+            unsafe {
+                let named: *mut Object = match name {
+                    Some(name) => {
+                        let name: *mut Object =
+                            msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+                        msg_send![class!(NSAppearance), appearanceNamed: name]
+                    }
+                    None => std::ptr::null_mut(),
+                };
+                let _: () = msg_send![ns_window, setAppearance: named];
+                let _: () = msg_send![ns_window, release];
+            }
+        })
+        .detach();
+}
 fn menus(layout: Layout, appearance: Appearance) -> Vec<Menu> {
     // shortcut: GPUI 0.2.2 menu items have no check state, so the chosen
     // appearance carries a check mark in its label; use a native one when

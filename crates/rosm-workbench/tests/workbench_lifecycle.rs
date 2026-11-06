@@ -1038,7 +1038,10 @@ for line in sys.stdin:
         );
         thread::sleep(Duration::from_millis(5));
     };
-    wait("paused at 4.200 s, observed");
+    wait("paused");
+    // The time moved to the clock chip (#361); the world still reports it.
+    let scene = controller.snapshot().scene.expect("the open simulation");
+    assert_eq!(scene["world"]["simulation_ns"], 4_200_000_000_u64);
     controller.send(Command::Reset);
     assert_eq!(wait("resetting, generation 1 → 2").tone, Tone::Amber);
     wait("reset, paused");
@@ -3035,7 +3038,8 @@ fn opening_a_simulation_shows_the_scene() {
     let state = wait_for_owned(&controller, |state| state.simulation_open());
     assert_eq!(state.view, View::Scene);
     drop(controller);
-    fs::remove_dir_all(root).unwrap();
+    // A worker may still write its evidence after the drop; the cleanup is best effort.
+    let _ = fs::remove_dir_all(root);
 }
 
 /// With a simulation open, Start program starts the built program through

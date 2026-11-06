@@ -75,8 +75,10 @@ pub struct SceneFeed {
 type Pose = [f64; 7];
 const IDENTITY: Pose = [0., 0., 0., 0., 0., 0., 1.];
 const PATH_NS: u64 = 30_000_000_000;
-/// The axis length of a TF frame, in metres.
-const AXIS: f64 = 0.2;
+/// The axis length and width of a TF frame, in metres, so the axes read at
+/// the default camera distance in both themes (#357).
+const AXIS: f64 = 0.5;
+const AXIS_WIDTH: f64 = 0.06;
 /// Caps that keep one overlay request under the 64 KiB channel.
 const SCAN_POINTS: usize = 1000;
 const PATH_POINTS: usize = 250;
@@ -84,7 +86,8 @@ const PATH_POINTS: usize = 250;
 /// it reads as a solid line in both themes (#350).
 const PATH_WIDTH: f64 = 0.04;
 const PATH_LIFT: f64 = 0.01;
-const FRAMES: usize = 64;
+/// Each frame's axes are 36 points, so 16 frames keep the request small.
+const FRAMES: usize = 16;
 
 fn pose(value: &Value) -> Option<Pose> {
     let items = value.as_array()?;
@@ -127,6 +130,16 @@ fn compose(a: &Pose, b: &Pose) -> Pose {
         aw * bz + ax * by - ay * bx + az * bw,
         aw * bw - ax * bx - ay * by - az * bz,
     ]
+}
+
+/// A configuration model's pose, translation then `x y z w`, if it has one,
+/// on the ground: the spawn height is a drop, and the robot lands at z 0.
+pub fn spawn_pose(model: &Value) -> Option<[f64; 7]> {
+    let (position, orientation) = (&model["pose"]["position"], &model["pose"]["orientation"]);
+    let items = position.as_array()?.iter().chain(orientation.as_array()?);
+    let mut spawn = pose(&Value::Array(items.cloned().collect()))?;
+    spawn[2] = 0.;
+    Some(spawn)
 }
 
 /// The nearest valid range of a LaserScan feed: a non-finite range (the
@@ -174,6 +187,21 @@ fn ribbon(path: &[[f64; 3]]) -> Vec<[f64; 3]> {
         strip.extend([[p[0] + nx, p[1] + ny, z], [p[0] - nx, p[1] - ny, z]]);
     }
     strip
+}
+
+/// An axis from `a` to `b` as a flat quad `AXIS_WIDTH` wide across `side`,
+/// lifted above the grid: two triangles drawn from both faces, so the
+/// marker's culling never hides it (#357).
+fn quad(a: [f64; 3], b: [f64; 3], side: [f64; 3]) -> [[f64; 3]; 12] {
+    let at = |p: [f64; 3], s: f64| {
+        [
+            p[0] + s * side[0] * AXIS_WIDTH / 2.,
+            p[1] + s * side[1] * AXIS_WIDTH / 2.,
+            p[2] + s * side[2] * AXIS_WIDTH / 2. + PATH_LIFT,
+        ]
+    };
+    let (a0, a1, b0, b1) = (at(a, -1.), at(a, 1.), at(b, -1.), at(b, 1.));
+    [a0, a1, b1, a0, b1, b0, a0, b1, a1, a0, b0, b1]
 }
 
 /// Every `n`th item so at most `cap` stay.
@@ -324,8 +352,9 @@ impl WorkbenchState {
         }
         feed.revision += 1;
     }
-    /// The world frame: the `/odom` message's frame, else `odom`.
-    // shortcut: the odom frame is drawn as the world, true for a robot spawned at the origin (the fsm worlds); compose the robot's spawn pose when a world spawns it elsewhere.
+    /// The odometry frame: the `/odom` message's frame, else `odom`. The
+    /// overlays place it at the robot's spawn pose (#360).
+    // shortcut: assumes odometry starts at zero at spawn (DiffDrive, AckermannSteering); a world-frame odometry such as gz OdometryPublisher would be offset twice, read a world-to-odom transform if one shows up.
     fn world_frame(&self) -> &str {
         self.scene_feed
             .odom
@@ -394,17 +423,23 @@ impl WorkbenchState {
                 for (i, axis) in axes.iter_mut().enumerate() {
                     let mut unit = [0.; 3];
                     unit[i] = AXIS;
-                    axis.extend([origin, apply(&frame, unit)]);
+                    // X and Y lie flat across the frame's Y and X; Z stands across X.
+                    let mut side = [0.; 3];
+                    side[if i == 0 { 1 } else { 0 }] = 1.;
+                    axis.extend(quad(origin, apply(&frame, unit), rotate(&frame[3..], side)));
                 }
             }
         }
         let [x, y, z] = axes;
+        // Every layer is in the odometry frame; the spawn pose places it in the world (#360).
+        let spawn = self.robot_spawn.unwrap_or(IDENTITY);
+        let world = |points: Vec<[f64; 3]>| points.into_iter().map(move |p| apply(&spawn, p));
         json!({
-            "scan": layer(thin(&scan, SCAN_POINTS), "overlay-scan"),
-            "path": layer(path, "overlay-path"),
-            "x": layer(x, "axis-x"),
-            "y": layer(y, "axis-y"),
-            "z": layer(z, "axis-z"),
+            "scan": layer(world(thin(&scan, SCAN_POINTS).collect()), "overlay-scan"),
+            "path": layer(world(path), "overlay-path"),
+            "x": layer(world(x), "axis-x"),
+            "y": layer(world(y), "axis-y"),
+            "z": layer(world(z), "axis-z"),
         })
     }
     /// "Nearest return 0.42 m" while the `/scan` overlay is on (#354).
@@ -530,9 +565,55 @@ mod tests {
             {"parent": "base", "child": "laser", "pose": [1, 0, 0, 0, 0, 0, 1]}]}));
         let laser = state.in_world("laser").unwrap();
         assert!((laser[0] - 1.).abs() < 1e-9 && (laser[1] - 1.).abs() < 1e-9);
-        // The world, base and laser frames each draw an X axis line.
+        // The world, base and laser frames each draw an X axis as a
+        // two-faced quad (#357): 12 points of 3 numbers.
         let x = state.overlay_geometry()["x"]["points"].clone();
-        assert_eq!(x.as_array().unwrap().len(), 3 * 2 * 3);
+        assert_eq!(x.as_array().unwrap().len(), 3 * 12 * 3);
+        // The laser's X axis: AXIS long along world Y, AXIS_WIDTH wide across X.
+        let laser_x: Vec<f64> = x.as_array().unwrap()[72..]
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        let (xs, ys): (Vec<f64>, Vec<f64>) = laser_x.chunks(3).map(|p| (p[0], p[1])).unzip();
+        let span = |v: &[f64]| {
+            v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)
+        };
+        assert!((span(&ys) - AXIS).abs() < 1e-3 && (span(&xs) - AXIS_WIDTH).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_overlays_start_at_the_robot_spawn_pose_not_the_world_origin() {
+        // An F1 car spawned at (10, 0) facing world Y; its odometry starts at zero.
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let car = json!({"name": "f1", "pose": {"position": [10, 0, 0.1], "orientation": [0, 0, half, half]}});
+        let mut state = WorkbenchState {
+            robot_spawn: spawn_pose(&car),
+            ..Default::default()
+        };
+        state.set_scene_overlays([false, true, true]);
+        state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
+            "stamp_ns": 5, "pose": [1, 0, 0, 0, 0, 0, 1]}));
+        // 1 m forward in odometry is 1 m along world Y from the spawn point.
+        let geometry = state.overlay_geometry();
+        let path: Vec<f64> = geometry["path"]["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        assert!(
+            (path[0] - 10.).abs() < 0.03 && (path[1] - 1.).abs() < 0.03,
+            "{path:?}"
+        );
+        assert_eq!(
+            spawn_pose(&car).unwrap()[2],
+            0.,
+            "the spawn height is dropped"
+        );
+        // The odom frame's axes start at the spawn point.
+        let x = &geometry["x"]["points"];
+        assert!((x[0].as_f64().unwrap() - 10.).abs() < 0.04 && x[1].as_f64().unwrap().abs() < 0.04);
+        assert_eq!(spawn_pose(&json!({"name": "ground"})), None);
     }
 
     #[test]
