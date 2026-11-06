@@ -156,6 +156,21 @@ pub fn first_sentence(text: &str) -> &str {
     text.find(". ").map_or(text, |end| &text[..=end])
 }
 
+/// The banner's line for `text` (#349): a raw JSON error after a prefix,
+/// as `scene camera failed: {"error":"…"}`, shows as the prefix and the
+/// error string; then its first sentence.
+pub fn banner_line(text: &str) -> String {
+    let error = text.split_once(": {").and_then(|(prefix, _)| {
+        let json = &text[prefix.len() + 2..];
+        let value = serde_json::Deserializer::from_str(json)
+            .into_iter::<serde_json::Value>()
+            .next()?
+            .ok()?;
+        Some(format!("{prefix}: {}", value["error"].as_str()?))
+    });
+    first_sentence(error.as_deref().unwrap_or(text)).to_owned()
+}
+
 /// The journal a supervised request names at the end of its fault, as
 /// `RequestFailed` writes it: `(request 13016, journal /path/supervisor.jsonl)`.
 pub fn journal_path(text: &str) -> Option<&str> {
@@ -204,19 +219,32 @@ impl Layout {
     /// Move `splitter` to the pointer at `(x, y)` in a window of
     /// `(width, height)`, within the limits of spec #349.
     pub fn drag(&mut self, splitter: Splitter, (x, y): (f32, f32), (width, height): (f32, f32)) {
+        // The dragged edge stops where the centre would get narrower than
+        // its panes' minimum, beside the other column as drawn.
+        let sizes = region_sizes(width, height, Thresholds::DEFAULT, *self);
+        let room = |other: f32, (min, max): (f32, f32)| {
+            max.min(width - other - self.center_need()).max(min)
+        };
         match splitter {
-            Splitter::Sidebar => self.sidebar_width = x.clamp(SIDEBAR_LIMITS.0, SIDEBAR_LIMITS.1),
+            Splitter::Sidebar => {
+                self.sidebar_width =
+                    x.clamp(SIDEBAR_LIMITS.0, room(sizes.inspector, SIDEBAR_LIMITS))
+            }
             Splitter::Inspector => {
-                self.inspector_width = (width - x).clamp(INSPECTOR_LIMITS.0, INSPECTOR_LIMITS.1)
+                self.inspector_width =
+                    (width - x).clamp(INSPECTOR_LIMITS.0, room(sizes.sidebar, INSPECTOR_LIMITS))
             }
             Splitter::Output => self.output_height = Some(output_within(height - y, height)),
             Splitter::Panes => {
-                let sizes = region_sizes(width, height, Thresholds::DEFAULT, *self);
                 if sizes.center_width > 0. {
                     self.split_ratio = ((x - sizes.sidebar) / sizes.center_width).clamp(0., 1.);
                 }
             }
         }
+    }
+    /// The narrowest centre: one pane minimum, two with a split.
+    fn center_need(&self) -> f32 {
+        PANE_MIN_WIDTH * if self.split.is_some() { 2. } else { 1. }
     }
     /// Set `splitter` back to its drawn size: a double-click (#351).
     pub fn reset(&mut self, splitter: Splitter) {
@@ -358,6 +386,12 @@ pub fn region_sizes(
             .inspector_width
             .clamp(INSPECTOR_LIMITS.0, INSPECTOR_LIMITS.1)
     };
+    // A narrow window shrinks the inspector, then the sidebar, to their
+    // minimums before the centre gets narrower than its panes' minimum.
+    let over = (sidebar + inspector + layout.center_need() - window_width).max(0.);
+    let inspector_cut = over.min((inspector - INSPECTOR_LIMITS.0).max(0.));
+    let inspector = inspector - inspector_cut;
+    let sidebar = sidebar - (over - inspector_cut).min((sidebar - SIDEBAR_LIMITS.0).max(0.));
     let output = match layout.output_height {
         _ if layout.run_output_collapsed => OUTPUT_HEADER_HEIGHT,
         Some(height) => output_within(height, window_height),

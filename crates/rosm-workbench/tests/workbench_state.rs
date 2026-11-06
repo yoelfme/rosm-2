@@ -1400,8 +1400,9 @@ mod modal {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, first_sentence, inline_diagnostics,
-        journal_path, letterbox, pane_widths, region_sizes, scene_viewport_size,
+        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, banner_line, first_sentence,
+        inline_diagnostics, journal_path, letterbox, pane_widths, region_sizes,
+        scene_viewport_size,
     };
     use rosm_workbench::state::{StatusNode, Tone, View};
 
@@ -1489,6 +1490,35 @@ mod layout {
             layout.reset(splitter);
         }
         assert_eq!(layout, Layout::default());
+    }
+
+    /// A narrow window shrinks the inspector, then the sidebar, so the
+    /// centre keeps a pane's minimum, two with a split; a drag stops there
+    /// too (#349).
+    #[test]
+    fn the_centre_keeps_its_pane_minimum_in_a_narrow_window() {
+        let mut layout = Layout::default();
+        layout.drag(Splitter::Sidebar, (480., 0.), W);
+        layout.drag(Splitter::Inspector, (880., 0.), W);
+        let sizes = region_sizes(1000., 900., T, layout);
+        assert_eq!(
+            (sizes.sidebar, sizes.inspector, sizes.center_width),
+            (440., 240., 320.)
+        );
+        layout.toggle_split(View::Scene);
+        let sizes = region_sizes(1400., 900., T, layout);
+        assert_eq!(
+            (sizes.sidebar, sizes.inspector, sizes.center_width),
+            (480., 280., 640.)
+        );
+        // Beside a 240 px inspector a 1000 px window has no room: the
+        // sidebar stays at its minimum.
+        layout.drag(Splitter::Sidebar, (470., 0.), (1000., 900.));
+        assert_eq!(layout.sidebar_width, 180.);
+        layout.drag(Splitter::Sidebar, (480., 0.), (1400., 900.));
+        layout.drag(Splitter::Inspector, (0., 0.), (1400., 900.));
+        assert_eq!(layout.inspector_width, 280.);
+        assert_eq!(region_sizes(1400., 900., T, layout).center_width, 640.);
     }
 
     /// A collapsed sidebar leaves no gap: the center takes its width (#351).
@@ -1795,6 +1825,22 @@ mod layout {
         );
         assert_eq!(journal_path("Worker connection failed"), None);
         assert_eq!(journal_path("x (request ?, journal ?)"), None);
+    }
+
+    /// A raw JSON error reads as its error string (#349).
+    #[test]
+    fn a_json_error_banner_shows_the_error_string() {
+        assert_eq!(
+            banner_line(
+                r#"scene camera failed: {"error":"unsupported camera command"} (request 4)"#
+            ),
+            "scene camera failed: unsupported camera command"
+        );
+        assert_eq!(banner_line("x: {not json"), "x: {not json");
+        assert_eq!(
+            banner_line("Worker connection failed"),
+            "Worker connection failed"
+        );
     }
 
     /// The Layout section names the banner nodes, so the document and the

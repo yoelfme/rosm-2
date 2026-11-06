@@ -7,7 +7,7 @@ use crate::console::{
     console_message, encode_key, selection_status,
 };
 use crate::layout::{
-    CLOCK_WALL_BELOW_WIDTH, Layout, OutputTab, Splitter, Thresholds, first_sentence,
+    CLOCK_WALL_BELOW_WIDTH, Layout, OutputTab, Splitter, Thresholds, banner_line,
     inline_diagnostics, journal_path, letterbox, region_sizes,
 };
 use crate::overlays::SceneOverlay;
@@ -1621,10 +1621,13 @@ impl Workbench {
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::SplitView(view) => {
-                if let Some(first) = self.layout.select_in_split(self.state.view, view) {
+                let first = self.layout.select_in_split(self.state.view, view);
+                // Split goes first: the Scene stays shown while it moves
+                // pane, never hidden for a frame (#349).
+                self.save_layout(cx);
+                if let Some(first) = first {
                     self.controller.send(Command::View(first));
                 }
-                self.save_layout(cx);
             }
             Action::CloseSplit => {
                 self.layout.split = None;
@@ -2470,6 +2473,14 @@ impl Workbench {
                 // It takes every click, so the view under it never takes the
                 // focus from the arguments field (#279).
                 .occlude()
+                // A press outside closes it and does nothing more (#349).
+                .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                    // Closing removes the arguments field, a write moment (#91).
+                    view.flush_arguments();
+                    view.program_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                }))
                 .top(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
                 .w(px(tokens::INSPECTOR_WIDTH))
@@ -2822,6 +2833,7 @@ impl Workbench {
                 }
                 let middle = event.pressed_button == Some(MouseButton::Middle);
                 if middle || event.pressed_button == Some(MouseButton::Left) {
+                    // Only a press in the viewport starts a drag (#349).
                     if let Some(previous) = view.drag {
                         let delta = event.position - previous;
                         let x = f32::from(delta.x) as f64;
@@ -2836,8 +2848,8 @@ impl Workbench {
                             );
                             view.send_camera(command, cx);
                         }
+                        view.drag = Some(event.position);
                     }
-                    view.drag = Some(event.position);
                 } else {
                     view.drag = None;
                 }
@@ -3023,9 +3035,13 @@ impl Workbench {
             top = top.child(self.frame_chip(chip, GENERATION_TOOLTIP.into(), cx));
         }
         // The camera toolbar (#352) on an opaque backing, so it keeps its
-        // contrast on a light world (#260).
+        // contrast on a light world (#260). A narrow pane wraps it to a
+        // second row, never cuts a button (#349).
         let mut actions = div()
             .flex()
+            .flex_wrap()
+            .justify_end()
+            .min_w_0()
             .items_center()
             .gap_2()
             .px_1()
@@ -3104,10 +3120,13 @@ impl Workbench {
             status = status.child(backing().child(self.text_block(readout)));
         }
         // The latest /rosout line, one line cut with an ellipsis (#354).
+        // Full width: a content-sized line keeps gpui's first, too narrow
+        // measure and shows only its first characters (#349).
         let rosout = self.state.latest_rosout().map(|line| {
-            backing().max_w_full().child(
+            backing().w_full().child(
                 div()
                     .relative()
+                    .w_full()
                     .min_w_0()
                     .text_ellipsis()
                     .line_clamp(1)
@@ -3174,6 +3193,12 @@ impl Workbench {
                 .absolute()
                 // It takes every click, so nothing under a row acts (#279).
                 .occlude()
+                // A press outside closes it and does nothing more (#349).
+                .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                    view.overlays_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                }))
                 .bottom(px(tokens::BUTTON_HEIGHT + 4.))
                 .right_0()
                 .min_w(px(tokens::MENU_MIN_WIDTH))
@@ -5709,7 +5734,7 @@ impl Render for Workbench {
         // shortcut: a narrow split pane leaves the banner little room; give it a row of its own if that hurts.
         let banners = self.banners();
         if let Some(node) = banners.first() {
-            let line = first_sentence(&node.label).to_owned();
+            let line = banner_line(&node.label);
             tabs = tabs.child(
                 div()
                     .relative()
@@ -5720,12 +5745,15 @@ impl Render for Workbench {
                     .gap_2()
                     .px(px(PANEL_PADDING_X))
                     .child(
+                        // A one-line clamp measures again at the final
+                        // width, so a cut line ends with the ellipsis (#162).
                         div()
                             .relative()
+                            .flex_1()
                             .min_w_0()
                             .overflow_hidden()
-                            .whitespace_nowrap()
                             .text_ellipsis()
+                            .line_clamp(1)
                             .text_color(rgb(theme().amber))
                             .child(line)
                             .child(self.static_text_node(node.id.to_owned(), node.label.clone())),
@@ -5980,10 +6008,11 @@ impl Render for Workbench {
                     cx.notify();
                     cx.stop_propagation();
                 } else if event.keystroke.key == "escape"
-                    && (view.journal_menu || view.program_menu)
+                    && (view.journal_menu || view.program_menu || view.overlays_menu)
                 {
                     // Escape closes an open popover and leaves the selection (#173).
                     view.journal_menu = false;
+                    view.overlays_menu = false;
                     if view.program_menu {
                         // Closing removes the arguments field, a write moment (#91).
                         view.flush_arguments();
