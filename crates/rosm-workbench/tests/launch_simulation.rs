@@ -1,8 +1,8 @@
 //! Open simulation… with a launch file (#326, spec #320 Q2, Q10): the
 //! arguments form and the memory of the evaluation choice.
+use rosm_workbench::settings::SettingsStore;
 use rosm_workbench::state::{
-    EvaluationMemory, LAUNCH_ARGUMENT_CHOICE, choose_launch_value, launch_argument_row,
-    launch_form_pairs,
+    LAUNCH_ARGUMENT_CHOICE, choose_launch_value, launch_argument_row, launch_form_pairs,
 };
 use rosm_workspace::LaunchArgument;
 
@@ -52,21 +52,30 @@ fn a_value_outside_the_choices_is_refused() {
     );
 }
 
-/// The choice to evaluate is remembered for the file until its digest
-/// changes.
+/// The choice to evaluate is remembered in the settings file for the file
+/// until its digest changes, so it holds after a restart (#335).
 #[test]
-fn the_evaluation_choice_holds_until_the_file_changes() {
+fn the_evaluation_choice_holds_after_a_restart_until_the_file_changes() {
     let folder = std::env::temp_dir().join(format!("rosm-memory-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
+    let root = folder.join("ws");
     let (file, other) = (folder.join("sim.launch.py"), folder.join("other.launch.py"));
     std::fs::write(&file, "a").unwrap();
     std::fs::write(&other, "a").unwrap();
-    let mut memory = EvaluationMemory::default();
-    assert!(!memory.approved(&file));
-    memory.approve(&file);
-    assert!(memory.approved(&file));
-    assert!(!memory.approved(&other));
+    let settings = folder.join("ROSM-2/settings.json");
+    let store = SettingsStore::at(settings.clone());
+    assert_eq!(store.evaluation_approved(&root, &file), Ok(false));
+    store.approve_evaluation(&root, &file).unwrap();
+    // A restart: a new store reads the same file.
+    let store = SettingsStore::at(settings);
+    assert_eq!(store.evaluation_approved(&root, &file), Ok(true));
+    assert_eq!(store.evaluation_approved(&root, &other), Ok(false));
+    assert_eq!(
+        store.evaluation_approved(&folder.join("other-ws"), &file),
+        Ok(false)
+    );
     std::fs::write(&file, "b").unwrap();
-    assert!(!memory.approved(&file));
+    assert_eq!(store.evaluation_approved(&root, &file), Ok(false));
     std::fs::remove_dir_all(&folder).unwrap();
 }
