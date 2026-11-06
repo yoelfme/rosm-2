@@ -2221,6 +2221,31 @@ mod settings_store {
     }
 
     #[test]
+    fn an_evaluation_write_and_a_layout_write_both_survive() {
+        let dir = TempDir::new("evaluation");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let program = ProgramIdentity::File {
+            relative_path: "src/talker.py".into(),
+        };
+        let file = dir.0.join("sim.launch.py");
+        fs::write(&file, "a").unwrap();
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_arguments(&root, &program, "--verbose").unwrap();
+        store.approve_evaluation(&root, &file).unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert_eq!(
+            store.read_arguments(&root, &program),
+            Ok("--verbose".into())
+        );
+        assert_eq!(store.evaluation_approved(&root, &file), Ok(true));
+        // A later layout write keeps the evaluation choice.
+        store.write_layout(&root, Layout::default()).unwrap();
+        assert_eq!(store.evaluation_approved(&root, &file), Ok(true));
+        assert_eq!(store.read_layout(&root), Ok(Layout::default()));
+    }
+
+    #[test]
     fn a_missing_file_reads_as_the_default_layout() {
         let dir = TempDir::new("missing");
         let store = dir.store();

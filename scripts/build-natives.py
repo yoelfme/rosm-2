@@ -25,7 +25,14 @@ for name in NATIVES:
     worker=name.removesuffix('-native')
     build=bin.parent/name
     flags=['-DROSM_NATIVE_TESTS=ON'] if worker=='harmonic' else []
-    subprocess.run([str(prefix/'bin/cmake'),'-S',str(root/'workers'/worker),'-B',str(build),'-G','Ninja',
+    source=root/'workers'/worker
+    cache=build/'CMakeCache.txt'
+    cached=[l.split('=',1)[1] for l in cache.read_text().splitlines() if l.startswith('CMAKE_HOME_DIRECTORY:')] if cache.is_file() else []
+    # Another checkout sharing this target configured the folder, and cmake refuses a second source (#309).
+    if cached and Path(cached[0]).resolve()!=source.resolve():
+        print(f'{build} was configured for {cached[0]}; configuring it again for {source}')
+        shutil.rmtree(build)
+    subprocess.run([str(prefix/'bin/cmake'),'-S',str(source),'-B',str(build),'-G','Ninja',
         f'-DCMAKE_MAKE_PROGRAM={prefix/"bin/ninja"}',f'-DCMAKE_PREFIX_PATH={prefix}',*flags],check=True)
     subprocess.run([str(prefix/'bin/cmake'),'--build',str(build)],check=True)
     shutil.copy2(build/name,bin/name)

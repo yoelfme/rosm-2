@@ -7,12 +7,12 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
-        EvaluationMemory, EvaluationRequest, GraphSelection, InputField,
-        LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LaunchForm, LifecycleCompletion,
-        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
-        OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
-        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
-        SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
+        EvaluationRequest, GraphSelection, InputField, LAUNCH_FILE_BESIDE_SIMULATION,
+        LISTED_RECORDS, LaunchForm, LifecycleCompletion, LifecycleInput, LifecycleLabel,
+        LifecycleOperation, LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE,
+        OutputSource, OwnedInput, ParameterCompletion, ParameterInput, ParameterOperation,
+        ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode,
+        Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
         launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
@@ -202,7 +202,8 @@ pub enum Command {
     /// arguments for the form (#326).
     LaunchForm(PathBuf),
     /// Convert a launch file in memory and open the result (#326). With
-    /// `evaluate`, the user chose to run the file to read it (spec #320 Q10).
+    /// `evaluate`, the user chose to run the file to read it, now or before
+    /// the file last changed (spec #320 Q10, #335).
     SimulationFromLaunch {
         file: PathBuf,
         arguments: Vec<(String, String)>,
@@ -494,8 +495,6 @@ struct Backend {
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
-    /// The launch files the user chose to evaluate (#326).
-    evaluation_memory: EvaluationMemory,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -532,7 +531,6 @@ impl Backend {
             lifecycle_inflight: None,
             refused_node: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
-            evaluation_memory: EvaluationMemory::default(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -1924,16 +1922,14 @@ impl Backend {
                 arguments,
                 evaluate,
             } => {
+                // The window decides `evaluate`: it alone writes the settings
+                // file that remembers the choice (#335).
                 let selection = self
                     .prepared
                     .as_ref()
                     .ok_or(SELECT_RUNTIME_FIRST)?
                     .selection()
                     .clone();
-                if evaluate {
-                    self.evaluation_memory.approve(&file);
-                }
-                let evaluate = self.evaluation_memory.approved(&file);
                 let assets = if evaluate {
                     Some(
                         rosm_runtime::assets::RuntimeAssets::resolve(

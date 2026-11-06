@@ -1042,25 +1042,6 @@ pub struct EvaluationRequest {
     pub sentence: String,
 }
 
-/// The launch files the user chose to evaluate (spec #320 Q10), each with
-/// its digest at that moment: the choice holds until the file changes.
-/// shortcut: the memory lasts for the window session; keep it in the
-/// settings file when the owner wants it across sessions.
-#[derive(Debug, Default)]
-pub struct EvaluationMemory(BTreeMap<std::path::PathBuf, String>);
-impl EvaluationMemory {
-    pub fn approve(&mut self, file: &Path) {
-        if let Ok(digest) = rosm_runtime::evidence::digest_file(file) {
-            self.0.insert(file.to_path_buf(), digest);
-        }
-    }
-    pub fn approved(&self, file: &Path) -> bool {
-        self.0.get(file).is_some_and(|digest| {
-            rosm_runtime::evidence::digest_file(file).is_ok_and(|now| now == *digest)
-        })
-    }
-}
-
 /// The visual weight of a state. Each tone resolves to visual system token
 /// names through `tokens()`. The UI resolves those names in the token module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

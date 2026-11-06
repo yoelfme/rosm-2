@@ -902,6 +902,30 @@ impl Workbench {
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
     }
+    /// Remember that the user chose to evaluate the launch `file` (#335).
+    /// The window thread is the one writer of the settings file, so this
+    /// write and a layout or arguments write never race.
+    fn remember_evaluation(&mut self, file: &std::path::Path) {
+        let Some(root) = &self.workspace_root else {
+            return;
+        };
+        self.settings_diagnostic = self
+            .settings
+            .as_ref()
+            .map_err(String::clone)
+            .and_then(|store| store.approve_evaluation(root, file))
+            .err()
+            .map(|error| format!("Cannot write application settings: {error}"));
+    }
+    /// Whether the user chose to evaluate the launch `file` and it has not
+    /// changed since (#335). A read fault asks again, as an unknown file does.
+    fn evaluation_approved(&self, file: &std::path::Path) -> bool {
+        self.workspace_root.as_ref().is_some_and(|root| {
+            self.settings
+                .as_ref()
+                .is_ok_and(|store| store.evaluation_approved(root, file) == Ok(true))
+        })
+    }
     /// Write the selection entry for the open workspace when the published
     /// root or selection path changes (#98): the command line in an external
     /// terminal reads it for the workspace that contains its directory. The
@@ -1404,6 +1428,7 @@ impl Workbench {
             cx.spawn(async move |entity, cx| {
                 if answer.await == Ok(0) {
                     let _ = entity.update(cx, |view, _| {
+                        view.remember_evaluation(&request.file);
                         view.controller.send(Command::SimulationFromLaunch {
                             file: request.file,
                             arguments: request.arguments,
@@ -1683,10 +1708,11 @@ impl Workbench {
                     Ok(arguments) => {
                         let opener = self.modal.close();
                         self.return_focus(opener, window, cx);
+                        let evaluate = self.evaluation_approved(&form.file);
                         self.controller.send(Command::SimulationFromLaunch {
                             file: form.file,
                             arguments,
-                            evaluate: false,
+                            evaluate,
                         });
                     }
                 }
@@ -5536,6 +5562,8 @@ struct ValueFieldPaint {
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
+    /// Where the line starts, left of the field when it follows the cursor.
+    text_bounds: Bounds<Pixels>,
 }
 impl IntoElement for ValueFieldElement {
     type Element = Self;
@@ -5621,6 +5649,14 @@ impl Element for ValueFieldElement {
         let line = window
             .text_system()
             .shape_line(display_text, font_size, &runs, None);
+        // A line wider than the field moves left so the cursor stays in view;
+        // paint clips it to the field (#313).
+        // shortcut: the offset follows the cursor each frame, so the line shifts while the cursor moves inside a long line; keep a scroll offset per field when a steady view is wanted.
+        let scroll = (line.x_for_index(cursor) + px(2.) - bounds.size.width).max(px(0.));
+        let bounds = Bounds::new(
+            point(bounds.left() - scroll, bounds.top()),
+            size(bounds.size.width + scroll, bounds.size.height),
+        );
         let height = bounds.bottom() - bounds.top();
         let (selection, cursor) = if selected_range.is_empty() {
             let x = bounds.left() + line.x_for_index(cursor);
@@ -5653,6 +5689,7 @@ impl Element for ValueFieldElement {
             line: Some(line),
             cursor,
             selection,
+            text_bounds: bounds,
         }
     }
     fn paint(
@@ -5666,30 +5703,34 @@ impl Element for ValueFieldElement {
         cx: &mut App,
     ) {
         let focus = self.view.read(cx).field(self.field).focus.clone();
+        let text_bounds = prepaint.text_bounds;
         window.handle_input(
             &focus,
-            ElementInputHandler::new(bounds, self.view.clone()),
+            ElementInputHandler::new(text_bounds, self.view.clone()),
             cx,
         );
-        if let Some(selection) = prepaint.selection.take() {
-            window.paint_quad(selection);
-        }
         let Some(line) = prepaint.line.take() else {
             return;
         };
-        if let Err(error) = line.paint(bounds.origin, window.line_height(), window, cx) {
-            eprintln!("value field paint: {error}");
-        }
-        if focus.is_focused(window)
-            && let Some(cursor) = prepaint.cursor.take()
-        {
-            window.paint_quad(cursor);
-        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(selection) = prepaint.selection.take() {
+                window.paint_quad(selection);
+            }
+            if let Err(error) = line.paint(text_bounds.origin, window.line_height(), window, cx) {
+                eprintln!("value field paint: {error}");
+            }
+            if focus.is_focused(window)
+                && let Some(cursor) = prepaint.cursor.take()
+            {
+                window.paint_quad(cursor);
+            }
+        });
         let which = self.field;
+        // Clicks and the input method map points through the moved line.
         self.view.update(cx, |view, _| {
             let field = view.field_mut(which);
             field.last_layout = Some(line);
-            field.last_bounds = Some(bounds);
+            field.last_bounds = Some(text_bounds);
         });
     }
 }

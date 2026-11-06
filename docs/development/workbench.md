@@ -1115,9 +1115,11 @@ file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
 absolute workspace root to its layout fields, since #91 an optional
 `arguments` map (see [Arguments field](#arguments-field)), and since #98 an
-optional `selection` entry (see [Selection entry](#selection-entry)); a file
-without the map reads as empty text, a file without the entry reads as no
-selection, and the version stays `1`.
+optional `selection` entry (see [Selection entry](#selection-entry)), and
+since #335 an optional `evaluations` map from each launch file path to its
+digest when the user chose to evaluate it; a file without the map reads as
+empty text, a file without the entry reads as no selection, a file without
+`evaluations` asks again, and the version stays `1`.
 `crates/rosm-workbench/src/settings.rs` holds the store with one read and
 one write per workspace and value, and each write keeps the other values of
 the root. The file is written after each toggle while a workspace is open. It
@@ -1566,7 +1568,8 @@ the converter of `rosm2 sim from-launch`, with the last Build
 stops, a dialog "The text reader cannot read this launch file" shows its
 sentence and the button "Run the launch file to read it", which evaluates
 the file as `--evaluate` does. The window remembers that choice for the file
-until its digest changes, for the window session. The run record keeps
+until its digest changes, in the settings file, so the choice holds after a
+restart (#335). The run record keeps
 `simulation.sim.yaml`, the robot descriptions beside it and
 `conversion-report.txt`; the report also goes to the Workbench tab. Nothing
 is written into the workspace.
