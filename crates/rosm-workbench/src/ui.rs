@@ -1033,6 +1033,7 @@ impl Workbench {
         }
         self.layout.toggle_split(self.state.view);
         self.split_focused = false;
+        self.hovered_unavailable = None;
         self.save_layout(cx);
     }
     /// Whether a pane shows Scene: the first pane or the split (#351).
@@ -1632,6 +1633,8 @@ impl Workbench {
             Action::CloseSplit => {
                 self.layout.split = None;
                 self.split_focused = false;
+                // The button goes away under the pointer: no hover end clears its tooltip.
+                self.hovered_unavailable = None;
                 self.save_layout(cx);
             }
             Action::CloseModal => {
