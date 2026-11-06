@@ -1590,7 +1590,7 @@ mod layout {
             "Cmd-\\",
             "Cmd-1",
             "Cmd-5",
-            "Shift+arrows",
+            "Shift-arrows",
             "+ or -",
             "Cmd-Option-I",
             "Cmd-Option-O",

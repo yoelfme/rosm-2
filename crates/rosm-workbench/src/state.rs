@@ -79,7 +79,7 @@ pub const SHORTCUTS: [(&str, &[(&str, &str)]); 6] = [
         "Scene camera",
         &[
             ("Arrows", "Orbit"),
-            ("Shift+arrows", "Pan"),
+            ("Shift-arrows", "Pan"),
             ("+ or -", "Zoom in or out"),
             ("0", "Reset camera"),
         ],
@@ -5500,7 +5500,8 @@ pub fn drag_command(
 
 /// The tooltip and VoiceOver value of the Scene's `generation N` (#355),
 /// from the glossary's run generation.
-pub const GENERATION_TOOLTIP: &str = "A run generation is one period of the run with the same world and time. Reset world starts the next generation and keeps the earlier history.";
+pub const GENERATION_TOOLTIP: &str =
+    "A period of the run with one world and time. Reset world starts the next generation.";
 
 /// The Scene view's camera toolbar (#152, #352). Orbit and Pan are the
 /// left button's drag modes, one always selected; the others are each one
