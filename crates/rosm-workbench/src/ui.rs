@@ -1733,7 +1733,7 @@ impl Workbench {
                             .bg(rgb(tokens::color("tab-underline"))),
                     )
                 }),
-            Action::Send(Command::Editor) | Action::Entity(_) | Action::Link(_) => base
+            Action::Send(Command::Editor) | Action::Link(_) => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
