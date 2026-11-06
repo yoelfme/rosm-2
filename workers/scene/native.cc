@@ -478,6 +478,30 @@ int run(int argc, char **argv) {
   gridVisual->SetMaterial(gridMaterial);
   gridVisual->SetLocalPosition(0, 0, .002);
   scene->RootVisual()->AddChild(gridVisual);
+  // The Scene overlays (#354): /scan points, the /odom path and each /tf
+  // frame's axes as one marker each, in world coordinates and token colours
+  // the window sends. Each is hidden while empty.
+  struct Overlay {
+    r::MarkerPtr marker;
+    r::MaterialPtr material;
+    r::VisualPtr visual;
+  };
+  std::map<std::string, Overlay> overlays;
+  for (auto [name, type] : {std::pair{"scan", r::MarkerType::MT_POINTS},
+                            std::pair{"path", r::MarkerType::MT_LINE_STRIP},
+                            std::pair{"x", r::MarkerType::MT_LINE_LIST},
+                            std::pair{"y", r::MarkerType::MT_LINE_LIST},
+                            std::pair{"z", r::MarkerType::MT_LINE_LIST}}) {
+    Overlay overlay{scene->CreateMarker(), scene->CreateMaterial(),
+                    scene->CreateVisual()};
+    overlay.marker->SetType(type);
+    overlay.marker->SetSize(4);
+    overlay.visual->AddGeometry(overlay.marker);
+    overlay.visual->SetMaterial(overlay.material);
+    overlay.visual->SetVisible(false);
+    scene->RootVisual()->AddChild(overlay.visual);
+    overlays[name] = overlay;
+  }
   // The followed entity (0 for none) and its world position last frame (#248).
   uint64_t followed = 0;
   m::Vector3d followedAt;
@@ -750,6 +774,37 @@ int run(int argc, char **argv) {
           // The window draws its axis gizmo from these (#352).
           response["camera_yaw"] = p.Rot().Yaw();
           response["camera_pitch"] = p.Rot().Pitch();
+        } else if (op == "overlay") {
+          auto real = [](const Json::Value &v) {
+            if (!v.isNumeric() || !std::isfinite(v.asDouble()))
+              throw std::runtime_error("overlay values must be finite");
+            return v.asDouble();
+          };
+          // Check every layer before any marker changes.
+          for (const auto &[name, overlay] : overlays) {
+            const auto &layer = a[name];
+            if (!layer["points"].isArray() || layer["points"].size() % 3 ||
+                layer["points"].size() > 3 * 2048 ||
+                !layer["color"].isArray() || layer["color"].size() != 3)
+              throw std::runtime_error(
+                  "overlay layer needs xyz points and an rgb colour");
+            for (const auto &v : layer["points"])
+              real(v);
+            for (const auto &v : layer["color"])
+              real(v);
+          }
+          for (auto &[name, overlay] : overlays) {
+            const auto &xyz = a[name]["points"], &rgb = a[name]["color"];
+            m::Color color(real(rgb[0]), real(rgb[1]), real(rgb[2]));
+            overlay.material->SetDiffuse(color);
+            overlay.material->SetEmissive(color);
+            overlay.marker->ClearPoints();
+            for (Json::ArrayIndex i = 0; i < xyz.size(); i += 3)
+              overlay.marker->AddPoint(real(xyz[i]), real(xyz[i + 1]),
+                                       real(xyz[i + 2]), color);
+            overlay.visual->SetVisible(xyz.size() > 0);
+          }
+          nextRender = Clock::now();
         } else
           throw std::runtime_error("unsupported native operation");
       } catch (const std::exception &e) {

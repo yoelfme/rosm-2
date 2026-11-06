@@ -3069,6 +3069,13 @@ pub struct WorkbenchState {
     /// leased buffer; the Inspector draws it while its topic's sample is held.
     #[serde(skip)]
     pub preview_image: Option<std::sync::Arc<PreviewImage>>,
+    /// The Scene overlays turned on (#354), by `SceneOverlay` order, as the
+    /// window's `Layout` keeps them for the workspace.
+    #[serde(skip)]
+    pub scene_overlays: [bool; 3],
+    /// The overlay topics' latest messages (#354).
+    #[serde(skip)]
+    pub scene_feed: crate::overlays::SceneFeed,
 }
 
 /// One Image preview frame as the window draws it (#227): BGRA8, tight rows.
@@ -3177,6 +3184,8 @@ impl Default for WorkbenchState {
             frame_window: VecDeque::new(),
             camera: Camera::default(),
             preview_image: None,
+            scene_overlays: [false; 3],
+            scene_feed: Default::default(),
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -4407,6 +4416,10 @@ impl WorkbenchState {
         self.context = Some(identity);
         self.graph = None;
         self.sample = None;
+        // A new connection forgets the old overlay feed (#354).
+        let overlays = self.scene_overlays;
+        self.set_scene_overlays([false; 3]);
+        self.set_scene_overlays(overlays);
         // The connection ends only its own "Connecting …" banner; an error
         // set since then (a failed start) stays shown (#261).
         if self

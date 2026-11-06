@@ -10,6 +10,7 @@ use crate::layout::{
     CLOCK_WALL_BELOW_WIDTH, Layout, OutputTab, Splitter, Thresholds, first_sentence,
     inline_diagnostics, journal_path, letterbox, region_sizes,
 };
+use crate::overlays::SceneOverlay;
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{
     PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
@@ -138,6 +139,10 @@ enum Action {
     CameraMode(CameraAction),
     /// Show or hide the scene worker's diagnostics in the inspector (#352).
     ToggleSceneDiagnostics,
+    /// Open or close the Scene's Overlays menu (#354).
+    OverlaysMenu,
+    /// Turn one Scene overlay on or off (#354).
+    ToggleOverlay(SceneOverlay),
     ToggleEntityDetails,
     /// Show or hide the selected topic's latest message as decoded (#149).
     ToggleRawMessage,
@@ -285,6 +290,8 @@ struct Workbench {
     journal_menu: bool,
     /// The Program picker's popover is open (#165).
     program_menu: bool,
+    /// The Scene's Overlays menu is open (#354).
+    overlays_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
     /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
@@ -490,6 +497,7 @@ impl Workbench {
             log_rows_key: Default::default(),
             journal_menu: false,
             program_menu: false,
+            overlays_menu: false,
             graph_scope: views::Scope::AroundSelection,
             graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
@@ -786,6 +794,8 @@ impl Workbench {
             self.layout.toggle_split(self.state.view);
         }
         self.controller.send(Command::Split(self.layout.split));
+        self.controller
+            .send(Command::SceneOverlays(self.layout.scene_overlays));
         cx.set_menus(menus(self.layout));
     }
     /// Load the arguments text of the selected program into the field when
@@ -1563,6 +1573,14 @@ impl Workbench {
             Action::CameraMode(mode) => self.camera_mode = mode,
             Action::ToggleSceneDiagnostics => {
                 self.scene_diagnostics_shown = !self.scene_diagnostics_shown
+            }
+            Action::OverlaysMenu => self.overlays_menu = !self.overlays_menu,
+            Action::ToggleOverlay(overlay) => {
+                let on = &mut self.layout.scene_overlays[overlay as usize];
+                *on = !*on;
+                self.controller
+                    .send(Command::SceneOverlays(self.layout.scene_overlays));
+                self.save_layout(cx);
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::SplitView(view) => {
@@ -3002,6 +3020,7 @@ impl Workbench {
                 cx,
             ));
         }
+        actions = actions.child(self.overlays_control(cx));
         // The gizmo, the chips and the hint get the toolbar's opaque
         // backing, so they read on a light world too (#289).
         let backing = || {
@@ -3040,6 +3059,24 @@ impl Workbench {
                 ),
             );
         }
+        if let Some(readout) = self.state.nearest_return_label() {
+            status = status.child(backing().child(self.text_block(readout)));
+        }
+        // The latest /rosout line, one line cut with an ellipsis (#354).
+        let rosout = self.state.latest_rosout().map(|line| {
+            backing().max_w_full().child(
+                div()
+                    .relative()
+                    .min_w_0()
+                    .text_ellipsis()
+                    .line_clamp(1)
+                    .font_family(tokens::MONO_FAMILY)
+                    .text_size(px(SIZE_SECONDARY))
+                    .text_color(rgb(MUTED))
+                    .child(line.clone())
+                    .child(self.static_text_node("scene-rosout".into(), line)),
+            )
+        });
         let hint = (!self.layout.camera_hint_seen).then(|| {
             backing().child(self.text_block(
                 "Drag to orbit. Shift-drag or middle-drag to pan. Scroll to zoom. Right-click to select.",
@@ -3082,8 +3119,83 @@ impl Workbench {
                             .gap_3()
                             .child(status)
                             .child(actions),
-                    ),
+                    )
+                    .children(rosout),
             )
+            .into_any_element()
+    }
+    /// The camera toolbar's Overlays button and its menu (#354): one row
+    /// per overlay with a check while on, or muted with the reason it is
+    /// disabled.
+    fn overlays_control(&self, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.overlays_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                // It takes every click, so nothing under a row acts (#279).
+                .occlude()
+                .bottom(px(tokens::BUTTON_HEIGHT + 4.))
+                .right_0()
+                .min_w(px(tokens::MENU_MIN_WIDTH))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .bg(rgb(PANEL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL));
+            for row in self.state.overlay_rows() {
+                let id = SharedString::from(format!("overlay-{:?}", row.overlay));
+                let enabled = row.reason.is_none();
+                let styled = div()
+                    .id(id.clone())
+                    .relative()
+                    .flex()
+                    .items_start()
+                    .gap_2()
+                    .px(px(tokens::BUTTON_PADDING_X))
+                    .py_1()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .text_size(px(SIZE_BODY))
+                    .text_color(rgb(if enabled { TEXT } else { MUTED }))
+                    .child(div().w(px(12.)).child(if row.on { "\u{2713}" } else { "" }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(div().whitespace_nowrap().child(row.label.clone()))
+                            .children(row.reason.clone().map(|reason| {
+                                div()
+                                    .whitespace_nowrap()
+                                    .text_size(px(SIZE_SECONDARY))
+                                    .child(reason)
+                            })),
+                    );
+                let value = row
+                    .reason
+                    .unwrap_or_else(|| if row.on { "On" } else { "Off" }.to_owned());
+                menu = menu.child(self.control_with_value(
+                    id.into(),
+                    row.label,
+                    value,
+                    styled,
+                    Action::ToggleOverlay(row.overlay),
+                    enabled,
+                    cx,
+                ));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .relative()
+            .child(self.button(
+                "camera-overlays",
+                "Overlays",
+                Action::OverlaysMenu,
+                true,
+                cx,
+            ))
+            .children(menu)
             .into_any_element()
     }
     /// The live axis gizmo (#352): each world axis drawn from the camera

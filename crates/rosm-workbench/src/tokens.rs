@@ -44,7 +44,7 @@ pub const COLORS: [(&str, u32); 21] = [
 ];
 
 /// The semantic roles, each the name of a color.
-pub const SEMANTIC: [(&str, &str); 11] = [
+pub const SEMANTIC: [(&str, &str); 12] = [
     ("state-settled", "text"),
     ("state-idle", "muted"),
     ("state-waiting", "amber"),
@@ -53,6 +53,7 @@ pub const SEMANTIC: [(&str, &str); 11] = [
     ("severity-warn", "amber"),
     ("severity-error", "coral"),
     ("overlay-scan", "amber"),
+    ("overlay-path", "text"),
     ("selection-fill", "raised"),
     ("tab-underline", "text"),
     ("focus-ring", "text"),

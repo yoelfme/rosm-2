@@ -33,6 +33,7 @@ semantic:
   severity-warn: "{colors.amber}"
   severity-error: "{colors.coral}"
   overlay-scan: "{colors.amber}"
+  overlay-path: "{colors.text}"
   selection-fill: "{colors.raised}"
   tab-underline: "{colors.text}"
   focus-ring: "{colors.text}"
@@ -264,7 +265,7 @@ The Scene inspector shows the selected entity name, kind, ID, parent, world posi
 
 ### Scene viewport
 
-The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits or pans as the toolbar's Orbit and Pan mode says, Shift-drag and middle-drag pan, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, Shift and arrow keys pan, plus/minus zoom and zero resets the user camera. The pitch stays between 5 and 89 degrees. The live axis gizmo draws X, Y and Z in `axis-x`, `axis-y` and `axis-z`; the frame chip reads `25/26 fps` in mono, amber below 90 %. Entity buttons below the viewport also select and focus an entity. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
+The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits or pans as the toolbar's Orbit and Pan mode says, Shift-drag and middle-drag pan, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, Shift and arrow keys pan, plus/minus zoom and zero resets the user camera. The pitch stays between 5 and 89 degrees. The live axis gizmo draws X, Y and Z in `axis-x`, `axis-y` and `axis-z`; the frame chip reads `25/26 fps` in mono, amber below 90 %. Entity buttons below the viewport also select and focus an entity. The toolbar's Overlays menu draws `/scan` points in `overlay-scan`, the `/odom` path of the last 30 s in `overlay-path` and each `/tf` frame's axes in the axis colours; a row whose topic is not on the graph is muted with its reason. While `/scan` is on, the status row reads `Nearest return 0.42 m`, skipping infinite and out-of-range values. The latest `/rosout` line sits at the bottom of the viewport, one mono line cut with an ellipsis. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
 
 ### Output, diagnostics and history
 

@@ -35,6 +35,7 @@
     "severity-warn": "amber",
     "severity-error": "coral",
     "overlay-scan": "amber",
+    "overlay-path": "text",
     "selection-fill": "raised",
     "tab-underline": "text",
     "focus-ring": "text"

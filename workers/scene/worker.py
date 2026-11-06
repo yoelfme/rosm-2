@@ -53,7 +53,7 @@ try:
     native = subprocess.Popen([sys.argv[2], *sys.argv[3:], str(identity['run']['generation'])],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     # Hello establishes protocol compatibility; native readiness is separately observed by requests.
-    protocol = Protocol(spec, 'scene', versions, ['frame', 'release', 'camera', 'scene'])
+    protocol = Protocol(spec, 'scene', versions, ['frame', 'release', 'camera', 'scene', 'overlay'])
     threading.Thread(target=read_native, daemon=True).start()
     try:
         ready = responses.get(timeout=10)

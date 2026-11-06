@@ -135,6 +135,10 @@ pub enum Command {
     Stop,
     Observe,
     Graph,
+    /// Turn the Scene overlays on and off (#354), in `SceneOverlay` order.
+    /// The observer reads their topics from the next graph request, which
+    /// goes at once when the graph is connected.
+    SceneOverlays([bool; 3]),
     Sample {
         name: String,
         kind: String,
@@ -1544,6 +1548,16 @@ impl Backend {
                 self.start_observer()?;
                 self.edit(|s| s.view = View::Graph);
             }
+            Command::SceneOverlays(on) => {
+                let arguments = {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.set_scene_overlays(on);
+                    graph_arguments(&state)
+                };
+                if let Some(observer) = self.observer.as_mut().filter(|o| o.live) {
+                    observer.request("graph", arguments)?;
+                }
+            }
             Command::Graph => {
                 let arguments =
                     graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
@@ -2543,6 +2557,7 @@ impl Backend {
                             Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
                     }
                     Event::Log(log) if observer.live => state.append_rosout(&log),
+                    Event::SceneFeed(feed) if observer.live => state.apply_scene_feed(feed),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;
@@ -3512,7 +3527,7 @@ pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands ar
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).
 fn graph_arguments(state: &WorkbenchState) -> serde_json::Value {
-    json!({"rates": state.drawn_topics()})
+    json!({"rates": state.drawn_topics(), "scene_feed": state.scene_feed_topics()})
 }
 
 /// The original output of a historical record: the tail of the standard
