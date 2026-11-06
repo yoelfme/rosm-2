@@ -2822,7 +2822,11 @@ impl Workbench {
                 cx.stop_propagation();
             }))
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
-                // Arrows orbit, Shift+arrows pan (#352).
+                // Arrows orbit, Shift+arrows pan (#352). Cmd keys belong to
+                // the window (Cmd-0 hides the sidebar, #351).
+                if event.keystroke.modifiers.platform {
+                    return;
+                }
                 let step = |x, y| {
                     let mode = if event.keystroke.modifiers.shift {
                         CameraAction::Pan
