@@ -107,8 +107,9 @@ fn every_mapping_kind_is_in_all_once() {
         MappingKind::Int32 => 12,
         MappingKind::String => 13,
         MappingKind::NavSatFix => 14,
+        MappingKind::Int32ToRos => 15,
     };
-    assert_eq!(MappingKind::ALL.len(), 15);
+    assert_eq!(MappingKind::ALL.len(), 16);
     for (index, kind) in MappingKind::ALL.iter().enumerate() {
         assert_eq!(ordinal(kind), index, "{kind:?}");
     }
@@ -302,6 +303,18 @@ fn int32_and_string_declare_no_frame_and_are_reliable() {
         best_effort["qos"]["reliability"] = json!("best_effort");
         assert!(refusal(best_effort).unwrap().contains("reliable"), "{kind}");
     }
+}
+
+/// `int32_to_ros` (#330) is the Gazebo → ROS Int32: no frame, and best
+/// effort is accepted, as on the other Gazebo → ROS kinds.
+#[test]
+fn int32_to_ros_declares_no_frame_and_accepts_best_effort() {
+    let valid = json!({"id":"b","kind":"int32_to_ros","gz_topic":"/b","ros_topic":"/b",
+        "frame_id":null,"qos":{"reliability":"best_effort","depth":10}});
+    assert_eq!(refusal(valid.clone()), None);
+    let mut with_frame = valid;
+    with_frame["frame_id"] = json!("base_link");
+    assert!(refusal(with_frame).unwrap().contains("frame_id"));
 }
 
 /// `camera_info` and `nav_sat_fix` (#322) are Gazebo → ROS with an optional

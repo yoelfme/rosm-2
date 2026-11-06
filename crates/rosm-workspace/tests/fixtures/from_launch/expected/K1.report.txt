@@ -1,12 +1,13 @@
 converted:
   world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf from the gz_sim.launch.py include
   bridge hmi_led: /hmi/led to /hmi/led, int32
+  bridge hmi_button: /hmi/button to /hmi/button, int32_to_ros
   bridge hmi_display: /hmi/display to /hmi/display, string
   bridge navsat: /navsat to /navsat, nav_sat_fix, frame from the Gazebo message
   resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
 dropped:
   none
 skipped bridge entries:
-  /hmi/button std_msgs/msg/Int32: the entry is Gazebo to ROS, and the kind carries ROS to Gazebo only
+  none
 refused:
   none

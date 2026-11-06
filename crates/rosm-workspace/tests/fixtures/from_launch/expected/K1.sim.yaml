@@ -20,6 +20,15 @@ bridge:
     qos:
       reliability: reliable
       depth: 10
+  - id: hmi_button
+    kind: int32_to_ros
+    gz_topic: /hmi/button
+    ros_topic: /hmi/button
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
   - id: hmi_display
     kind: string
     gz_topic: /hmi/display
