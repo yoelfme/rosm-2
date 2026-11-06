@@ -31,6 +31,8 @@ pub struct Layout {
     pub split_ratio: f32,
     /// The Scene gesture hint was shown until a camera move (#352).
     pub camera_hint_seen: bool,
+    /// The Scene overlays turned on (#354), in `SceneOverlay` order.
+    pub scene_overlays: [bool; 3],
 }
 
 impl Default for Layout {
@@ -45,6 +47,7 @@ impl Default for Layout {
             split: None,
             split_ratio: 0.5,
             camera_hint_seen: false,
+            scene_overlays: [false; 3],
         }
     }
 }

@@ -302,6 +302,10 @@ impl SceneSession {
         }
         Ok(detail)
     }
+    /// Draw the Scene overlays (#354): each layer's world points and colour.
+    pub fn overlay(&mut self, layers: Value) -> Result<Value> {
+        self.worker.request("overlay", layers)
+    }
     pub fn scene(&mut self) -> Result<Value> {
         self.worker.request("scene", json!({}))
     }

@@ -115,6 +115,11 @@ pub enum WorkerMessage {
         stamp: Stamp,
         log: RosLog,
     },
+    /// One Scene overlay message from the observer (#354).
+    SceneFeed {
+        stamp: Stamp,
+        feed: Value,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -192,6 +197,9 @@ pub enum Event {
     },
     /// A `/rosout` message from the observer (#154).
     Log(RosLog),
+    /// A compact LaserScan, Odometry or TF message for the Scene overlays
+    /// (#354): its `topic`, `type` and the fields the overlay draws.
+    SceneFeed(Value),
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -325,7 +333,9 @@ impl Session {
             return Err("message before handshake or after invalidation".into());
         }
         let (stamp, request_id) = match &message {
-            WorkerMessage::Heartbeat { stamp } | WorkerMessage::Log { stamp, .. } => (stamp, None),
+            WorkerMessage::Heartbeat { stamp }
+            | WorkerMessage::Log { stamp, .. }
+            | WorkerMessage::SceneFeed { stamp, .. } => (stamp, None),
             WorkerMessage::Ack { stamp, request_id }
             | WorkerMessage::Complete {
                 stamp, request_id, ..
@@ -347,6 +357,7 @@ impl Session {
         match message {
             WorkerMessage::Heartbeat { .. } => Ok(vec![]),
             WorkerMessage::Log { log, .. } => Ok(vec![Event::Log(log)]),
+            WorkerMessage::SceneFeed { feed, .. } => Ok(vec![Event::SceneFeed(feed)]),
             WorkerMessage::Ack { request_id, .. } => {
                 if !self.pending.contains_key(&request_id) {
                     return Ok(vec![Event::Stale {
