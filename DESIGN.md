@@ -194,7 +194,7 @@ graph:
   selected-box-fill: "{colors.raised}"
   dimmed-box-opacity: 0.35
   dimmed-edge-opacity: 0.3
-  zoom-min: 0.5
+  zoom-min: 0.25
   zoom-max: 2
   zoom-step: 0.25
   zoom-default: 1

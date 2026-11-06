@@ -383,7 +383,8 @@ pub const SELECTED_OUTLINE_OFFSET: f32 = 2.;
 const SELECTED_FILL: u32 = DARK.raised;
 pub const DIMMED_BOX_OPACITY: f32 = 0.35;
 pub const DIMMED_EDGE_OPACITY: f32 = 0.3;
-pub const ZOOM_MIN: f32 = 0.5;
+/// 25%, so Fit shows the whole diagram in a split pane (#350).
+pub const ZOOM_MIN: f32 = 0.25;
 pub const ZOOM_MAX: f32 = 2.;
 pub const ZOOM_STEP: f32 = 0.25;
 pub const ZOOM_DEFAULT: f32 = 1.;
