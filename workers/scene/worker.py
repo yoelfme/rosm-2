@@ -76,6 +76,8 @@ try:
         except queue.Empty:
             response = {'error': 'native scene response timed out'}
             protocol.stopped.set()
+        if not isinstance(response, dict):
+            response = {'error': f'native scene response is not an object: {response!r}'}
         protocol.emit({'type': 'complete', 'request_id': request['request_id'], 'stamp': {},
                        'outcome': 'failure' if 'error' in response else 'success', 'detail': response})
 finally:

@@ -2,6 +2,7 @@
 use crate::state::{Camera, PublishedState};
 use crate::tokens;
 use rosm_scene::{CameraCommand, SceneConfig, SceneSession};
+use serde_json::Value;
 use std::{
     sync::{Arc, Mutex, Weak},
     thread,
@@ -23,9 +24,10 @@ impl SceneHandle {
                 let mut camera = Camera::default();
                 let mut visible = true;
                 let mut inspected = Instant::now() - Duration::from_secs(2);
-                // The overlay revision the worker draws and when it was
-                // sent (#354); `None` once the worker could not draw one.
-                let mut overlaid = Some((0, Instant::now()));
+                // The overlay revision last read, the geometry the worker
+                // draws and when it was sent (#354); `None` once the worker
+                // could not draw one.
+                let mut overlaid = Some((0, Value::Null, Instant::now()));
                 // The palette the worker paints its grid and sky in (#356).
                 let mut themed: Option<tokens::Palette> = None;
                 loop {
@@ -80,7 +82,9 @@ impl SceneHandle {
                     if themed.as_ref() != Some(palette) {
                         themed = Some(*palette);
                         // The overlay colours are tokens too: draw them again.
-                        overlaid = overlaid.map(|(_, sent)| (u64::MAX, sent));
+                        if let Some((read, _, _)) = &mut overlaid {
+                            *read = u64::MAX;
+                        }
                         // A worker that cannot paint a theme keeps the world's colours.
                         if let Err(error) = session.command(theme(palette)) {
                             state
@@ -103,15 +107,25 @@ impl SceneHandle {
                         // New overlay geometry goes at most ten times a second.
                         // A worker that cannot draw it keeps the scene; the
                         // reason goes to the Workbench output once.
+                        // Only a change goes, and nothing while every layer
+                        // is empty and nothing is drawn (#349).
                         let geometry = overlaid
-                            .filter(|(_, sent)| sent.elapsed() >= Duration::from_millis(100))
-                            .and_then(|(drawn, _)| {
+                            .as_mut()
+                            .filter(|(_, _, sent)| sent.elapsed() >= Duration::from_millis(100))
+                            .and_then(|(read, drawn, _)| {
                                 let s = state.lock().unwrap_or_else(|e| e.into_inner());
                                 let revision = s.scene_feed.revision;
-                                (revision != drawn).then(|| (revision, s.overlay_geometry()))
+                                if revision == *read {
+                                    return None;
+                                }
+                                *read = revision;
+                                let geometry = s.overlay_geometry();
+                                (geometry != *drawn && !(empty(&geometry) && empty(drawn)))
+                                    .then_some(geometry)
                             });
-                        if let Some((revision, geometry)) = geometry {
-                            overlaid = Some((revision, Instant::now()));
+                        if let Some(geometry) = geometry {
+                            let read = overlaid.as_ref().map_or(0, |(read, _, _)| *read);
+                            overlaid = Some((read, geometry.clone(), Instant::now()));
                             if let Err(error) = session.overlay(geometry) {
                                 overlaid = None;
                                 state
@@ -153,6 +167,14 @@ impl SceneHandle {
             command,
         );
     }
+}
+/// No layer of an overlay request has a point; `Null` is nothing drawn.
+fn empty(geometry: &Value) -> bool {
+    geometry.as_object().is_none_or(|layers| {
+        layers
+            .values()
+            .all(|layer| layer["points"].as_array().is_none_or(Vec::is_empty))
+    })
 }
 /// The worker command that paints the grid and the sky of `palette`.
 fn theme(palette: &tokens::Palette) -> CameraCommand {
@@ -198,6 +220,16 @@ fn merge(queue: &mut Vec<CameraCommand>, command: CameraCommand) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_all_off_overlay_request_counts_as_nothing_drawn() {
+        let state = crate::state::WorkbenchState::default();
+        assert!(empty(&state.overlay_geometry()));
+        assert!(empty(&Value::Null));
+        assert!(!empty(
+            &serde_json::json!({"scan": {"points": [0., 0., 0.]}})
+        ));
+    }
 
     #[test]
     fn fast_camera_input_is_merged_not_dropped() {

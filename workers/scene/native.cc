@@ -832,6 +832,9 @@ int run(int argc, char **argv) {
                                        real(xyz[i + 2]), color);
             overlay.visual->SetVisible(xyz.size() > 0);
           }
+          // An empty Json::Value is written as `null`, which the worker
+          // cannot report (#349).
+          response["drawn"] = true;
           nextRender = Clock::now();
         } else
           throw std::runtime_error("unsupported native operation");
