@@ -1359,7 +1359,16 @@ fn supervise_input(
             }
             match guardian.try_recv() {
                 Ok(Input::Message(envelope)) => {
-                    journal.record("guardian_observation", journaled_event(&envelope))?;
+                    // guardian.jsonl keeps each exchange event in full; a second
+                    // copy here doubled the bridge journals at ~120 exchanges/s (#362).
+                    if !matches!(
+                        envelope.event,
+                        Event::Acknowledged { .. }
+                            | Event::Completed { .. }
+                            | Event::Rejected { .. }
+                    ) {
+                        journal.record("guardian_observation", journaled_event(&envelope))?;
+                    }
                     journal.simulation_ns = envelope.stamp.simulation_ns;
                     let event = envelope.event;
                     match &event {
