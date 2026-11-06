@@ -4673,6 +4673,8 @@ struct ValueFieldPaint {
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
+    /// Where the line starts, left of the field when it follows the cursor.
+    text_bounds: Bounds<Pixels>,
 }
 impl IntoElement for ValueFieldElement {
     type Element = Self;
@@ -4758,6 +4760,13 @@ impl Element for ValueFieldElement {
         let line = window
             .text_system()
             .shape_line(display_text, font_size, &runs, None);
+        // A line wider than the field moves left so the cursor stays in view;
+        // paint clips it to the field (#313).
+        let scroll = (line.x_for_index(cursor) + px(2.) - bounds.size.width).max(px(0.));
+        let bounds = Bounds::new(
+            point(bounds.left() - scroll, bounds.top()),
+            size(bounds.size.width + scroll, bounds.size.height),
+        );
         let height = bounds.bottom() - bounds.top();
         let (selection, cursor) = if selected_range.is_empty() {
             let x = bounds.left() + line.x_for_index(cursor);
@@ -4790,6 +4799,7 @@ impl Element for ValueFieldElement {
             line: Some(line),
             cursor,
             selection,
+            text_bounds: bounds,
         }
     }
     fn paint(
@@ -4803,30 +4813,34 @@ impl Element for ValueFieldElement {
         cx: &mut App,
     ) {
         let focus = self.view.read(cx).field(self.field).focus.clone();
+        let text_bounds = prepaint.text_bounds;
         window.handle_input(
             &focus,
-            ElementInputHandler::new(bounds, self.view.clone()),
+            ElementInputHandler::new(text_bounds, self.view.clone()),
             cx,
         );
-        if let Some(selection) = prepaint.selection.take() {
-            window.paint_quad(selection);
-        }
         let Some(line) = prepaint.line.take() else {
             return;
         };
-        if let Err(error) = line.paint(bounds.origin, window.line_height(), window, cx) {
-            eprintln!("value field paint: {error}");
-        }
-        if focus.is_focused(window)
-            && let Some(cursor) = prepaint.cursor.take()
-        {
-            window.paint_quad(cursor);
-        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(selection) = prepaint.selection.take() {
+                window.paint_quad(selection);
+            }
+            if let Err(error) = line.paint(text_bounds.origin, window.line_height(), window, cx) {
+                eprintln!("value field paint: {error}");
+            }
+            if focus.is_focused(window)
+                && let Some(cursor) = prepaint.cursor.take()
+            {
+                window.paint_quad(cursor);
+            }
+        });
         let which = self.field;
+        // Clicks and the input method map points through the moved line.
         self.view.update(cx, |view, _| {
             let field = view.field_mut(which);
             field.last_layout = Some(line);
-            field.last_bounds = Some(bounds);
+            field.last_bounds = Some(text_bounds);
         });
     }
 }
