@@ -191,6 +191,26 @@ mod start {
         }
     }
 
+    /// Remove the fixture once the backend is done writing under it: the
+    /// compression of each finished record runs on a thread of its own and
+    /// writes `.zst` files after the run ends (#333).
+    fn finish(root: PathBuf, mut controller: Controller) {
+        wait_for(&controller, |state| {
+            state
+                .runs
+                .iter()
+                .filter(|run| run["historical"] == true)
+                .all(|run| {
+                    matches!(
+                        run["compression"]["state"].as_str(),
+                        Some("complete" | "partial")
+                    )
+                })
+        });
+        controller.close();
+        fs::remove_dir_all(root).unwrap();
+    }
+
     /// A workspace whose package declares `sim.launch.xml` with the one
     /// argument `use_sim_time` and `timer.launch.xml` with an action the
     /// first increment refuses, an inert runtime prefix, and a scripted
@@ -369,8 +389,7 @@ for line in sys.stdin:
             output.starts_with("echo-1, exit 0\nsleeper-2, exit 1\n"),
             "{output}"
         );
-        drop(controller);
-        fs::remove_dir_all(root).unwrap();
+        finish(root, controller);
     }
 
     #[test]
@@ -406,8 +425,7 @@ for line in sys.stdin:
             "external or unknown ownership"
         );
         assert!(state.runtime_named_processes().is_empty());
-        drop(controller);
-        fs::remove_dir_all(root).unwrap();
+        finish(root, controller);
     }
 
     #[test]
@@ -437,8 +455,7 @@ for line in sys.stdin:
             Some("Launch argument foo is not declared; declared: use_sim_time")
         );
         assert_eq!(state.diagnostic, None);
-        drop(controller);
-        fs::remove_dir_all(root).unwrap();
+        finish(root, controller);
     }
 
     #[test]
@@ -458,8 +475,7 @@ for line in sys.stdin:
             )
         );
         assert!(!root.join("launch-spec.json").exists());
-        drop(controller);
-        fs::remove_dir_all(root).unwrap();
+        finish(root, controller);
     }
 }
 
