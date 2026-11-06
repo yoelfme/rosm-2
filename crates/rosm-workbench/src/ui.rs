@@ -2789,13 +2789,23 @@ impl Workbench {
                             .child(div().flex_shrink_0().child(self.text_block(wall)))
                     });
             }
+            // The phrase is the clamped div's own text, as the fault
+            // banner's is: a one-line clamp measures again at the final
+            // width, so a cut status ends with the ellipsis (#162, #349).
+            let phrase = state.simulation_phrase();
             bar = bar.child(
                 chip.child(
                     div()
+                        .relative()
                         .min_w_0()
                         .overflow_hidden()
+                        .whitespace_normal()
                         .text_ellipsis()
-                        .child(self.status_block(state.simulation_phrase())),
+                        .line_clamp(1)
+                        .text_size(px(SIZE_BODY))
+                        .text_color(rgb(tokens::color(phrase.tone.tokens().text)))
+                        .child(phrase.label.clone())
+                        .child(self.static_text_node(phrase.id.to_owned(), phrase.label)),
                 ),
             );
         } else {
