@@ -226,9 +226,11 @@ impl Layout {
             max.min(width - other - self.center_need()).max(min)
         };
         match splitter {
+            // The inspector shrinks first (region_sizes), so the sidebar may
+            // push it down to its minimum.
             Splitter::Sidebar => {
-                self.sidebar_width =
-                    x.clamp(SIDEBAR_LIMITS.0, room(sizes.inspector, SIDEBAR_LIMITS))
+                let inspector = sizes.inspector.min(INSPECTOR_LIMITS.0);
+                self.sidebar_width = x.clamp(SIDEBAR_LIMITS.0, room(inspector, SIDEBAR_LIMITS))
             }
             Splitter::Inspector => {
                 self.inspector_width =
