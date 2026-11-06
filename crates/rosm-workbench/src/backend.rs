@@ -195,7 +195,8 @@ pub enum Command {
     /// arguments for the form (#326).
     LaunchForm(PathBuf),
     /// Convert a launch file in memory and open the result (#326). With
-    /// `evaluate`, the user chose to run the file to read it (spec #320 Q10).
+    /// `evaluate`, the user chose to run the file to read it, now or before
+    /// the file last changed (spec #320 Q10, #335).
     SimulationFromLaunch {
         file: PathBuf,
         arguments: Vec<(String, String)>,
@@ -485,9 +486,6 @@ struct Backend {
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
-    /// The settings file that keeps the launch files the user chose to
-    /// evaluate across restarts (#326, #335).
-    settings: Result<crate::settings::SettingsStore, String>,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -523,7 +521,6 @@ impl Backend {
             lifecycle_inflight: None,
             refused_node: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
-            settings: crate::settings::SettingsStore::in_application_support(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -1899,25 +1896,14 @@ impl Backend {
                 arguments,
                 evaluate,
             } => {
-                let prepared = self.prepared.as_ref().ok_or(SELECT_RUNTIME_FIRST)?;
-                let selection = prepared.selection().clone();
-                let root = prepared.workspace.root.clone();
-                let settings = self.settings.as_ref().map_err(String::clone);
-                if evaluate
-                    && let Err(error) = settings
-                        .clone()
-                        .and_then(|store| store.approve_evaluation(&root, &file))
-                {
-                    // The run the user chose goes on; only the memory is lost.
-                    self.edit(|s| {
-                        s.diagnostic = Some(format!("Cannot write application settings: {error}"))
-                    });
-                }
-                // A read fault asks again, as an unknown file does.
-                let evaluate = evaluate
-                    || settings
-                        .and_then(|store| store.evaluation_approved(&root, &file))
-                        .unwrap_or(false);
+                // The window decides `evaluate`: it alone writes the settings
+                // file that remembers the choice (#335).
+                let selection = self
+                    .prepared
+                    .as_ref()
+                    .ok_or(SELECT_RUNTIME_FIRST)?
+                    .selection()
+                    .clone();
                 let assets = if evaluate {
                     Some(
                         rosm_runtime::assets::RuntimeAssets::resolve(

@@ -1920,7 +1920,7 @@ mod settings_store {
     }
 
     #[test]
-    fn an_evaluation_choice_keeps_the_layout_and_the_arguments_of_the_root() {
+    fn an_evaluation_write_and_a_layout_write_both_survive() {
         let dir = TempDir::new("evaluation");
         let store = dir.store();
         let root = dir.0.join("workspace-a");
@@ -1938,6 +1938,10 @@ mod settings_store {
             Ok("--verbose".into())
         );
         assert_eq!(store.evaluation_approved(&root, &file), Ok(true));
+        // A later layout write keeps the evaluation choice.
+        store.write_layout(&root, Layout::default()).unwrap();
+        assert_eq!(store.evaluation_approved(&root, &file), Ok(true));
+        assert_eq!(store.read_layout(&root), Ok(Layout::default()));
     }
 
     #[test]

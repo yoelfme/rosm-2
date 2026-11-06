@@ -827,6 +827,30 @@ impl Workbench {
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
     }
+    /// Remember that the user chose to evaluate the launch `file` (#335).
+    /// The window thread is the one writer of the settings file, so this
+    /// write and a layout or arguments write never race.
+    fn remember_evaluation(&mut self, file: &std::path::Path) {
+        let Some(root) = &self.workspace_root else {
+            return;
+        };
+        self.settings_diagnostic = self
+            .settings
+            .as_ref()
+            .map_err(String::clone)
+            .and_then(|store| store.approve_evaluation(root, file))
+            .err()
+            .map(|error| format!("Cannot write application settings: {error}"));
+    }
+    /// Whether the user chose to evaluate the launch `file` and it has not
+    /// changed since (#335). A read fault asks again, as an unknown file does.
+    fn evaluation_approved(&self, file: &std::path::Path) -> bool {
+        self.workspace_root.as_ref().is_some_and(|root| {
+            self.settings
+                .as_ref()
+                .is_ok_and(|store| store.evaluation_approved(root, file) == Ok(true))
+        })
+    }
     /// Write the selection entry for the open workspace when the published
     /// root or selection path changes (#98): the command line in an external
     /// terminal reads it for the workspace that contains its directory. The
@@ -1147,6 +1171,7 @@ impl Workbench {
             cx.spawn(async move |entity, cx| {
                 if answer.await == Ok(0) {
                     let _ = entity.update(cx, |view, _| {
+                        view.remember_evaluation(&request.file);
                         view.controller.send(Command::SimulationFromLaunch {
                             file: request.file,
                             arguments: request.arguments,
@@ -1392,10 +1417,11 @@ impl Workbench {
                     Ok(arguments) => {
                         let opener = self.modal.close();
                         self.return_focus(opener, window, cx);
+                        let evaluate = self.evaluation_approved(&form.file);
                         self.controller.send(Command::SimulationFromLaunch {
                             file: form.file,
                             arguments,
-                            evaluate: false,
+                            evaluate,
                         });
                     }
                 }
