@@ -62,7 +62,12 @@ actions!(
         ShowAbout,
         AppearanceSystem,
         AppearanceLight,
-        AppearanceDark
+        AppearanceDark,
+        ViewKey1,
+        ViewKey2,
+        ViewKey3,
+        ViewKey4,
+        ViewKey5
     ]
 );
 
@@ -5689,6 +5694,11 @@ impl Element for ValueFieldElement {
 }
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A control that a view change took away keeps the focus, and no
+        // key reaches the window's listeners; the window takes it back (#350).
+        if !self.focus.contains_focused(window, cx) {
+            self.focus.focus(window);
+        }
         self.launch_dialogs(window, cx);
         // GPUI retains images in its atlas independently of Arc ownership.
         // Release the previous frame explicitly before importing its replacement.
@@ -6166,18 +6176,7 @@ impl Render for Workbench {
                             }
                         }
                         "." if view.state.shortcut_stops() => view.controller.send(Command::Stop),
-                        // Cmd-1 to Cmd-5 select a view in the pane that has
-                        // focus; the swap rule is the tabs' (#355).
-                        key => {
-                            if let Some(selected) = View::from_key(key) {
-                                let action = if view.split_focused && view.layout.split.is_some() {
-                                    Action::SplitView(selected)
-                                } else {
-                                    Action::View(selected)
-                                };
-                                view.invoke(action, window, cx);
-                            }
-                        }
+                        _ => {}
                     }
                 }
             }))
@@ -7003,6 +7002,13 @@ pub fn run(startup: Startup) {
             KeyBinding::new("cmd-alt-o", ToggleRunOutput, None),
             KeyBinding::new("cmd-0", ToggleSidebar, None),
             KeyBinding::new("cmd-\\", ToggleSplit, None),
+            // Bound, so they reach the window from any focus, also a
+            // control that a view change took away (#350).
+            KeyBinding::new("cmd-1", ViewKey1, None),
+            KeyBinding::new("cmd-2", ViewKey2, None),
+            KeyBinding::new("cmd-3", ViewKey3, None),
+            KeyBinding::new("cmd-4", ViewKey4, None),
+            KeyBinding::new("cmd-5", ViewKey5, None),
             // Bound, so the File menu shows it; a focused text field or
             // terminal keeps Cmd-O as before (bindings match before key
             // listeners).
@@ -7097,6 +7103,28 @@ pub fn run(startup: Startup) {
                 view.toggle_region(Layout::toggle_inspector, cx)
             })
         });
+        // Cmd-1 to Cmd-5 select a view in the pane that has focus; the swap
+        // rule is the tabs' (#355). Nothing behind an open modal acts.
+        let view_key = move |key: &'static str, cx: &mut App| {
+            on_workbench(w, cx, move |view, window, cx| {
+                if let Some(selected) = View::from_key(key)
+                    && view.modal.open_modal().is_none()
+                {
+                    let action = if view.split_focused && view.layout.split.is_some() {
+                        Action::SplitView(selected)
+                    } else {
+                        Action::View(selected)
+                    };
+                    view.invoke(action, window, cx);
+                    cx.notify();
+                }
+            })
+        };
+        cx.on_action(move |_: &ViewKey1, cx| view_key("1", cx));
+        cx.on_action(move |_: &ViewKey2, cx| view_key("2", cx));
+        cx.on_action(move |_: &ViewKey3, cx| view_key("3", cx));
+        cx.on_action(move |_: &ViewKey4, cx| view_key("4", cx));
+        cx.on_action(move |_: &ViewKey5, cx| view_key("5", cx));
         cx.on_action(move |_: &ToggleRunOutput, cx| {
             on_workbench(w, cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_run_output, cx)
