@@ -75,8 +75,10 @@ pub struct SceneFeed {
 type Pose = [f64; 7];
 const IDENTITY: Pose = [0., 0., 0., 0., 0., 0., 1.];
 const PATH_NS: u64 = 30_000_000_000;
-/// The axis length of a TF frame, in metres.
-const AXIS: f64 = 0.2;
+/// The axis length and width of a TF frame, in metres, so the axes read at
+/// the default camera distance in both themes (#357).
+const AXIS: f64 = 0.5;
+const AXIS_WIDTH: f64 = 0.06;
 /// Caps that keep one overlay request under the 64 KiB channel.
 const SCAN_POINTS: usize = 1000;
 const PATH_POINTS: usize = 250;
@@ -84,7 +86,8 @@ const PATH_POINTS: usize = 250;
 /// it reads as a solid line in both themes (#350).
 const PATH_WIDTH: f64 = 0.04;
 const PATH_LIFT: f64 = 0.01;
-const FRAMES: usize = 64;
+/// Each frame's axes are 36 points, so 16 frames keep the request small.
+const FRAMES: usize = 16;
 
 fn pose(value: &Value) -> Option<Pose> {
     let items = value.as_array()?;
@@ -174,6 +177,21 @@ fn ribbon(path: &[[f64; 3]]) -> Vec<[f64; 3]> {
         strip.extend([[p[0] + nx, p[1] + ny, z], [p[0] - nx, p[1] - ny, z]]);
     }
     strip
+}
+
+/// An axis from `a` to `b` as a flat quad `AXIS_WIDTH` wide across `side`,
+/// lifted above the grid: two triangles drawn from both faces, so the
+/// marker's culling never hides it (#357).
+fn quad(a: [f64; 3], b: [f64; 3], side: [f64; 3]) -> [[f64; 3]; 12] {
+    let at = |p: [f64; 3], s: f64| {
+        [
+            p[0] + s * side[0] * AXIS_WIDTH / 2.,
+            p[1] + s * side[1] * AXIS_WIDTH / 2.,
+            p[2] + s * side[2] * AXIS_WIDTH / 2. + PATH_LIFT,
+        ]
+    };
+    let (a0, a1, b0, b1) = (at(a, -1.), at(a, 1.), at(b, -1.), at(b, 1.));
+    [a0, a1, b1, a0, b1, b0, a0, b1, a1, a0, b0, b1]
 }
 
 /// Every `n`th item so at most `cap` stay.
@@ -394,7 +412,10 @@ impl WorkbenchState {
                 for (i, axis) in axes.iter_mut().enumerate() {
                     let mut unit = [0.; 3];
                     unit[i] = AXIS;
-                    axis.extend([origin, apply(&frame, unit)]);
+                    // X and Y lie flat across the frame's Y and X; Z stands across X.
+                    let mut side = [0.; 3];
+                    side[if i == 0 { 1 } else { 0 }] = 1.;
+                    axis.extend(quad(origin, apply(&frame, unit), rotate(&frame[3..], side)));
                 }
             }
         }
@@ -530,9 +551,20 @@ mod tests {
             {"parent": "base", "child": "laser", "pose": [1, 0, 0, 0, 0, 0, 1]}]}));
         let laser = state.in_world("laser").unwrap();
         assert!((laser[0] - 1.).abs() < 1e-9 && (laser[1] - 1.).abs() < 1e-9);
-        // The world, base and laser frames each draw an X axis line.
+        // The world, base and laser frames each draw an X axis as a
+        // two-faced quad (#357): 12 points of 3 numbers.
         let x = state.overlay_geometry()["x"]["points"].clone();
-        assert_eq!(x.as_array().unwrap().len(), 3 * 2 * 3);
+        assert_eq!(x.as_array().unwrap().len(), 3 * 12 * 3);
+        // The laser's X axis: AXIS long along world Y, AXIS_WIDTH wide across X.
+        let laser_x: Vec<f64> = x.as_array().unwrap()[72..]
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        let (xs, ys): (Vec<f64>, Vec<f64>) = laser_x.chunks(3).map(|p| (p[0], p[1])).unzip();
+        let span = |v: &[f64]| {
+            v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)
+        };
+        assert!((span(&ys) - AXIS).abs() < 1e-3 && (span(&xs) - AXIS_WIDTH).abs() < 1e-3);
     }
 
     #[test]

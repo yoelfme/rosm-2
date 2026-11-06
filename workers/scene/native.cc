@@ -485,7 +485,7 @@ int run(int argc, char **argv) {
   gridVisual->SetLocalPosition(0, 0, .002);
   scene->RootVisual()->AddChild(gridVisual);
   // The Scene overlays (#354): /scan points, the /odom path as a flat strip and each /tf
-  // frame's axes as one marker each, in world coordinates and token colours
+  // frame's axes as solid quads (#357), in world coordinates and token colours
   // the window sends. Each is hidden while empty.
   struct Overlay {
     r::MarkerPtr marker;
@@ -495,9 +495,9 @@ int run(int argc, char **argv) {
   std::map<std::string, Overlay> overlays;
   for (auto [name, type] : {std::pair{"scan", r::MarkerType::MT_POINTS},
                             std::pair{"path", r::MarkerType::MT_TRIANGLE_STRIP},
-                            std::pair{"x", r::MarkerType::MT_LINE_LIST},
-                            std::pair{"y", r::MarkerType::MT_LINE_LIST},
-                            std::pair{"z", r::MarkerType::MT_LINE_LIST}}) {
+                            std::pair{"x", r::MarkerType::MT_TRIANGLE_LIST},
+                            std::pair{"y", r::MarkerType::MT_TRIANGLE_LIST},
+                            std::pair{"z", r::MarkerType::MT_TRIANGLE_LIST}}) {
     Overlay overlay{scene->CreateMarker(), scene->CreateMaterial(),
                     scene->CreateVisual()};
     overlay.marker->SetType(type);
