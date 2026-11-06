@@ -5490,6 +5490,18 @@ impl Camera {
     pub fn is_top_down(self) -> bool {
         self.pitch >= self.top_down().pitch - 1e-9
     }
+    /// Top-down as a toggle (#350): on, it goes back to the reset camera's
+    /// pitch and keeps the yaw, so the user can leave Top-down with a click.
+    pub fn toggle_top_down(self) -> Self {
+        if self.is_top_down() {
+            Self {
+                yaw: self.yaw,
+                pitch: Self::default().pitch,
+            }
+        } else {
+            self.top_down()
+        }
+    }
     /// The command that turns the scene worker's camera to this direction.
     pub fn look(self) -> rosm_scene::CameraCommand {
         rosm_scene::CameraCommand::Look {
@@ -5620,6 +5632,7 @@ impl WorkbenchState {
     pub fn camera_label(&self, action: CameraAction) -> &'static str {
         match action {
             CameraAction::Follow if self.following().is_some() => "Stop following",
+            CameraAction::TopDown if self.camera.is_top_down() => "Exit top-down",
             action => action.label(),
         }
     }
@@ -5644,7 +5657,7 @@ impl WorkbenchState {
                 entity: Some(target()?),
             },
             CameraAction::Orbit | CameraAction::Pan => return None,
-            CameraAction::TopDown => self.camera.top_down().look(),
+            CameraAction::TopDown => self.camera.toggle_top_down().look(),
             CameraAction::ResetCamera => CameraCommand::ResetCamera,
         })
     }
@@ -5667,6 +5680,10 @@ mod tests {
             "a turn keeps looking down"
         );
         assert!(!top.orbit(0., -20.).is_top_down());
+        assert!(camera.toggle_top_down().is_top_down());
+        let back = top.toggle_top_down();
+        assert!(!back.is_top_down(), "a second click leaves Top-down");
+        assert_eq!(back.yaw, top.yaw);
     }
 
     /// Stop and reopen with the same program selected fills the empty field

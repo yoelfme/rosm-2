@@ -3272,9 +3272,10 @@ impl Workbench {
     /// Top-down, and the gizmo's centre, read as selected while the camera
     /// looks straight down (#350).
     fn top_down_active(&self, action: &Action) -> bool {
-        matches!(action, Action::Send(Command::Camera(CameraCommand::Look { pitch, .. }))
-            if *pitch >= self.state.camera.top_down().pitch - 1e-9)
-            && self.state.camera.is_top_down()
+        let exit = self.state.camera.toggle_top_down();
+        self.state.camera.is_top_down()
+            && matches!(action, Action::Send(Command::Camera(CameraCommand::Look { yaw, pitch }))
+                if *yaw == exit.yaw && *pitch == exit.pitch)
     }
     /// The camera toolbar's Overlays button and its menu (#354): one row
     /// per overlay with a check while on, or muted with the reason it is
@@ -3406,7 +3407,7 @@ impl Workbench {
             div().absolute().left(px(left)).top(px(top)).child(
                 self.control(
                     "gizmo-top-down".into(),
-                    "Top-down".into(),
+                    self.state.camera_label(CameraAction::TopDown).into(),
                     div()
                         .id("gizmo-top-down")
                         .size(px(10.))
@@ -3414,7 +3415,7 @@ impl Workbench {
                         .border_1()
                         .border_color(rgb(theme().text_secondary))
                         .bg(rgb(theme().deep)),
-                    Action::Send(Command::Camera(camera.top_down().look())),
+                    Action::Send(Command::Camera(camera.toggle_top_down().look())),
                     enabled,
                     cx,
                 ),
