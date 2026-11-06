@@ -45,6 +45,7 @@ pub struct WorldDescription {
 /// and accepts `--` inside it; strict XML refuses that (#337). This turns the
 /// hyphens of each closed comment into spaces, so error positions stay the
 /// same. A comment that never closes stays, and the parser refuses it.
+// shortcut: `<!--` inside CDATA starts a comment here; skip CDATA when a world carries one.
 pub fn gazebo_comments(xml: &str) -> String {
     let mut out = String::with_capacity(xml.len());
     let mut rest = xml;
