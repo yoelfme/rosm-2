@@ -464,9 +464,36 @@ int run(int argc, char **argv) {
   camera->SetAntiAliasing(2);
   scene->RootVisual()->AddChild(camera);
   r::OrbitViewController controller(camera);
+  // A 1 m ground grid, so the user sees scale (#352).
+  // shortcut: the colour is the dark `scene-grid` token of tokens.rs; send it from the window when the light theme needs its own value.
+  auto gridMaterial = scene->CreateMaterial();
+  gridMaterial->SetDiffuse(42 / 255., 49 / 255., 57 / 255.);
+  gridMaterial->SetEmissive(42 / 255., 49 / 255., 57 / 255.);
+  auto grid = scene->CreateGrid();
+  grid->SetCellCount(100);
+  grid->SetCellLength(1);
+  grid->SetVerticalCellCount(0);
+  auto gridVisual = scene->CreateVisual();
+  gridVisual->AddGeometry(grid);
+  gridVisual->SetMaterial(gridMaterial);
+  gridVisual->SetLocalPosition(0, 0, .002);
+  scene->RootVisual()->AddChild(gridVisual);
   // The followed entity (0 for none) and its world position last frame (#248).
   uint64_t followed = 0;
   m::Vector3d followedAt;
+  // Place the camera at its distance from the orbit target, at this yaw
+  // and pitch (positive looks down), looking at the target. The pitch stays
+  // between 5 and 89 degrees, so the camera is never below the target (#352).
+  auto look = [&](double yaw, double pitch) {
+    pitch = std::clamp(pitch, 5 * M_PI / 180, 89 * M_PI / 180);
+    auto target = controller.Target();
+    auto distance = std::max((camera->WorldPosition() - target).Length(), .1);
+    camera->SetWorldPosition(
+        target + distance * m::Vector3d(-std::cos(pitch) * std::cos(yaw),
+                                        -std::cos(pitch) * std::sin(yaw),
+                                        std::sin(pitch)));
+    camera->SetWorldRotation(m::Quaterniond(0, pitch, yaw));
+  };
   auto resetCamera = [&]() {
     followed = 0;
     camera->SetLocalPosition(-6, -8, 5);
@@ -611,9 +638,20 @@ int run(int argc, char **argv) {
           if (command == "orbit")
             controller.Orbit({std::clamp(finite("x"), -200.0, 200.0),
                               std::clamp(finite("y"), -200.0, 200.0)});
-          else if (command == "pan")
+          else if (command == "look")
+            look(finite("yaw"), finite("pitch"));
+          else if (command == "pan") {
             controller.Pan({std::clamp(finite("x"), -200.0, 200.0),
                             std::clamp(finite("y"), -200.0, 200.0)});
+            // A pan never takes the orbit target, and so the camera, below
+            // the ground plane (#352).
+            auto target = controller.Target();
+            if (target.Z() < 0) {
+              camera->SetWorldPosition(camera->WorldPosition() +
+                                       m::Vector3d(0, 0, -target.Z()));
+              controller.SetTarget({target.X(), target.Y(), 0});
+            }
+          }
           else if (command == "zoom")
             controller.Zoom(std::clamp(finite("amount"), -5.0, 5.0));
           else if (command == "reset_camera")
@@ -635,11 +673,9 @@ int run(int argc, char **argv) {
             controller.SetTarget(found->second.node->WorldPosition());
             auto direction =
                 found->second.node->WorldPosition() - camera->WorldPosition();
-            camera->SetWorldRotation(m::Quaterniond(
-                0,
-                std::atan2(-direction.Z(),
-                           std::hypot(direction.X(), direction.Y())),
-                std::atan2(direction.Y(), direction.X())));
+            look(std::atan2(direction.Y(), direction.X()),
+                 std::atan2(-direction.Z(),
+                            std::hypot(direction.X(), direction.Y())));
           } else if (command == "resize") {
             auto w = a["width"].asUInt(), h = a["height"].asUInt();
             if (w > MAX_WIDTH || h > MAX_HEIGHT)
@@ -711,6 +747,9 @@ int run(int argc, char **argv) {
           response["camera_position"] = Json::arrayValue;
           for (auto x : {p.Pos().X(), p.Pos().Y(), p.Pos().Z()})
             response["camera_position"].append(x);
+          // The window draws its axis gizmo from these (#352).
+          response["camera_yaw"] = p.Rot().Yaw();
+          response["camera_pitch"] = p.Rot().Pitch();
         } else
           throw std::runtime_error("unsupported native operation");
       } catch (const std::exception &e) {

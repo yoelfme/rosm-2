@@ -1,5 +1,5 @@
 //! One latest immutable frame, a merging camera queue and an independent worker lease.
-use crate::state::PublishedState;
+use crate::state::{Camera, PublishedState};
 use rosm_scene::{CameraCommand, SceneConfig, SceneSession};
 use std::{
     sync::{Arc, Mutex, Weak},
@@ -19,6 +19,7 @@ impl SceneHandle {
             let identity = config.identity.clone();
             let result: rosm_scene::Result<()> = (|| {
                 let mut session = SceneSession::start(config)?;
+                let mut camera = Camera::default();
                 let mut visible = true;
                 let mut inspected = Instant::now() - Duration::from_secs(2);
                 loop {
@@ -43,11 +44,29 @@ impl SceneHandle {
                             visible = *value;
                         }
                         let pick = matches!(command, CameraCommand::Pick { .. });
+                        let before = camera;
+                        let command = aim(&mut camera, command);
+                        let turned = matches!(
+                            command,
+                            CameraCommand::Focus { .. } | CameraCommand::ResetCamera
+                        );
                         let detail = session.command(command)?;
-                        if pick {
-                            let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
-                            if s.scene_identity.as_ref() == Some(&identity) {
+                        // Focus and reset turn the camera in the worker.
+                        if turned
+                            && let (Some(yaw), Some(pitch)) = (
+                                detail["camera_yaw"].as_f64(),
+                                detail["camera_pitch"].as_f64(),
+                            )
+                        {
+                            camera = Camera { yaw, pitch };
+                        }
+                        let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+                        if s.scene_identity.as_ref() == Some(&identity) {
+                            if pick {
                                 s.picked = Some(detail);
+                            }
+                            if camera != before {
+                                s.camera = camera;
                             }
                         }
                     }
@@ -88,9 +107,20 @@ impl SceneHandle {
         );
     }
 }
+/// The command the worker gets for `command`: an orbit step becomes the
+/// absolute `look` of `camera` turned by it, and a `look` keeps the pitch
+/// limits, so the window's gizmo follows the direction sent (#352).
+fn aim(camera: &mut Camera, command: CameraCommand) -> CameraCommand {
+    match command {
+        CameraCommand::Orbit { x, y } => *camera = camera.orbit(x, y),
+        CameraCommand::Look { yaw, pitch } => *camera = Camera { yaw, pitch }.clamped(),
+        command => return command,
+    }
+    camera.look()
+}
 /// Queue `command` after `queue`, merged into the last command when both
 /// move the camera the same way: orbit and pan steps add, zoom amounts add,
-/// and a resize or a visibility change replaces the one before it.
+/// and a look, a resize or a visibility change replaces the one before it.
 fn merge(queue: &mut Vec<CameraCommand>, command: CameraCommand) {
     use CameraCommand::*;
     match (queue.last_mut(), command) {
@@ -101,6 +131,7 @@ fn merge(queue: &mut Vec<CameraCommand>, command: CameraCommand) {
         }
         (Some(Zoom { amount }), Zoom { amount: more }) => *amount += more,
         (Some(last @ Resize { .. }), next @ Resize { .. })
+        | (Some(last @ Look { .. }), next @ Look { .. })
         | (Some(last @ Visible { .. }), next @ Visible { .. }) => *last = next,
         (_, command) => queue.push(command),
     }
@@ -139,6 +170,20 @@ mod tests {
         );
         merge(
             &mut queue,
+            CameraCommand::Look {
+                yaw: 1.,
+                pitch: 0.5,
+            },
+        );
+        merge(
+            &mut queue,
+            CameraCommand::Look {
+                yaw: 2.,
+                pitch: 0.6,
+            },
+        );
+        merge(
+            &mut queue,
             CameraCommand::Resize {
                 width: 10,
                 height: 10,
@@ -164,8 +209,30 @@ mod tests {
                 // Every pick answers its own click.
                 serde_json::json!({"command": "pick", "x": 0.5, "y": 0.5, "sequence": 3}),
                 serde_json::json!({"command": "pick", "x": 0.1, "y": 0.1, "sequence": 4}),
+                serde_json::json!({"command": "look", "yaw": 2.0, "pitch": 0.6}),
                 serde_json::json!({"command": "resize", "width": 20, "height": 30}),
             ]
         );
+    }
+
+    #[test]
+    fn an_orbit_step_reaches_the_worker_as_a_look_within_the_pitch_limits() {
+        let mut camera = Camera::default();
+        let sent = aim(&mut camera, CameraCommand::Orbit { x: 0., y: 1000. });
+        let limit = 89f64.to_radians();
+        assert!(matches!(sent, CameraCommand::Look { pitch, .. } if pitch == limit));
+        assert_eq!(camera.pitch, limit);
+        let sent = aim(
+            &mut camera,
+            CameraCommand::Look {
+                yaw: 0.,
+                pitch: -1.,
+            },
+        );
+        assert!(matches!(sent, CameraCommand::Look { pitch, .. } if pitch == 5f64.to_radians()));
+        assert!(matches!(
+            aim(&mut camera, CameraCommand::Pan { x: 1., y: 0. }),
+            CameraCommand::Pan { .. }
+        ));
     }
 }

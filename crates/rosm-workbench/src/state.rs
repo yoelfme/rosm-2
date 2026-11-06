@@ -2970,6 +2970,9 @@ pub struct WorkbenchState {
     /// last second, plus the newest one before it (#152).
     #[serde(skip)]
     pub frame_window: VecDeque<(u64, u64)>,
+    /// The scene camera's direction, which the scene thread keeps (#352).
+    #[serde(skip)]
+    pub camera: Camera,
     /// The selected Image topic's latest frame (#227), copied out of its
     /// leased buffer; the Inspector draws it while its topic's sample is held.
     #[serde(skip)]
@@ -3080,6 +3083,7 @@ impl Default for WorkbenchState {
             frame: None,
             frame_received_at: None,
             frame_window: VecDeque::new(),
+            camera: Camera::default(),
             preview_image: None,
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
@@ -4266,6 +4270,7 @@ impl WorkbenchState {
     pub fn begin_scene(&mut self, identity: Identity) {
         self.invalidate_scene();
         self.scene_diagnostics = Value::Null;
+        self.camera = Camera::default();
         self.scene_identity = Some(identity);
     }
     pub fn invalidate_scene(&mut self) {
@@ -5165,7 +5170,13 @@ pub struct SceneHud {
     pub model: Option<String>,
     pub frame: Option<String>,
     pub generation: Option<u64>,
+    /// The frame chip, `25/26 fps`, amber below 90 % (#352).
+    pub frames: StatusNode,
+    /// The full sentence the chip's tooltip and VoiceOver value read.
     pub status: String,
+    /// What the worker shows approximately or not at all (#183), the list
+    /// the `N not rendered` chip shows in the inspector.
+    pub not_rendered: Vec<String>,
 }
 
 impl WorkbenchState {
@@ -5220,15 +5231,27 @@ impl WorkbenchState {
                 .as_ref()
                 .and_then(|i| i.run.as_ref())
                 .map(|r| r.generation),
+            frames: self.frame_chip(),
             status: self.frame_status(),
+            not_rendered: self
+                .entities
+                .as_ref()
+                .and_then(|e| e["diagnostics"].as_array())
+                .map(|list| {
+                    list.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
     /// Frames the window presented, of those the worker produced, in the
     /// second that ends at the newest frame's capture time. The worker
     /// numbers every frame it renders, so the sequence gap counts them.
-    fn frame_status(&self) -> String {
-        let (presented, produced) = match self.frame_window.back() {
+    fn frame_counts(&self) -> (u64, u64) {
+        match self.frame_window.back() {
             Some(&(newest, sequence)) => {
                 let inside = |at: &u64| newest.saturating_sub(*at) < SECOND_NS;
                 let mut window = self.frame_window.iter().filter(|(at, _)| inside(at));
@@ -5244,55 +5267,180 @@ impl WorkbenchState {
                 (presented, sequence - base)
             }
             None => (0, 0),
-        };
-        let mut status = format!(
-            "Frames from the visualization worker; presented {presented} of {produced} this second"
-        );
-        // The worker's diagnostics (#183): what it shows approximately or
-        // not at all, named and counted.
-        let diagnostics: Vec<&str> = self
-            .entities
-            .as_ref()
-            .and_then(|e| e["diagnostics"].as_array())
-            .map(|list| list.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        if !diagnostics.is_empty() {
-            status += &format!(
-                "; {} not rendered as reported: {}",
-                diagnostics.len(),
-                diagnostics.join("; ")
-            );
         }
-        status
+    }
+    fn frame_status(&self) -> String {
+        let (presented, produced) = self.frame_counts();
+        format!(
+            "Frames from the visualization worker; presented {presented} of {produced} this second"
+        )
+    }
+    /// `presented/produced fps`, amber when fewer than 90 % of the produced
+    /// frames reached the window (#352).
+    fn frame_chip(&self) -> StatusNode {
+        let (presented, produced) = self.frame_counts();
+        StatusNode {
+            id: "scene-frames",
+            label: format!("{presented}/{produced} fps"),
+            tone: if presented * 10 < produced * 9 {
+                Tone::Amber
+            } else {
+                Tone::Plain
+            },
+        }
     }
 }
 
-/// The Scene view's camera actions, each one scene worker command (#152).
+/// The pitch limits of the scene camera above the ground, in degrees (#352).
+pub const CAMERA_PITCH: (f64, f64) = (5., 89.);
+/// Degrees of orbit for one pixel of drag or one arrow-key step unit.
+const ORBIT_DEGREES_PER_PIXEL: f64 = 0.5;
+
+/// The scene camera's direction (#352): yaw about the world Z axis and pitch
+/// down from the horizon, in radians, as the scene worker's `look` takes
+/// them. The scene thread turns each orbit step into an absolute `look`, so
+/// the window draws its axis gizmo from the direction it sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub yaw: f64,
+    pub pitch: f64,
+}
+
+impl Default for Camera {
+    /// The worker's reset camera.
+    fn default() -> Self {
+        Self {
+            yaw: 0.927,
+            pitch: 0.42,
+        }
+    }
+}
+
+/// A world axis of the gizmo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+
+impl Axis {
+    pub const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::X => "X",
+            Self::Y => "Y",
+            Self::Z => "Z",
+        }
+    }
+}
+
+impl Camera {
+    /// This direction with the pitch kept between the limits.
+    pub fn clamped(self) -> Self {
+        let (low, high) = CAMERA_PITCH;
+        Self {
+            yaw: self.yaw,
+            pitch: self.pitch.clamp(low.to_radians(), high.to_radians()),
+        }
+    }
+    /// The direction after a drag of `x`, `y` pixels: right turns the view
+    /// left around the target, down raises the camera.
+    pub fn orbit(self, x: f64, y: f64) -> Self {
+        Self {
+            yaw: self.yaw - (x * ORBIT_DEGREES_PER_PIXEL).to_radians(),
+            pitch: self.pitch + (y * ORBIT_DEGREES_PER_PIXEL).to_radians(),
+        }
+        .clamped()
+    }
+    /// Look along the axis from its positive side: X and Y from just above
+    /// the ground, Z straight down as Top-down does.
+    pub fn snap(self, axis: Axis) -> Self {
+        let yaw = match axis {
+            Axis::X => std::f64::consts::PI,
+            Axis::Y => -std::f64::consts::FRAC_PI_2,
+            Axis::Z => return self.top_down(),
+        };
+        Self { yaw, pitch: 0. }.clamped()
+    }
+    /// Straight down at the highest pitch, keeping the yaw.
+    pub fn top_down(self) -> Self {
+        Self {
+            yaw: self.yaw,
+            pitch: std::f64::consts::FRAC_PI_2,
+        }
+        .clamped()
+    }
+    /// The command that turns the scene worker's camera to this direction.
+    pub fn look(self) -> rosm_scene::CameraCommand {
+        rosm_scene::CameraCommand::Look {
+            yaw: self.yaw,
+            pitch: self.pitch,
+        }
+    }
+    /// Each world axis as the gizmo draws it: the screen offset of its unit
+    /// end from the centre, x to the right and y down.
+    pub fn axes(self) -> [(f64, f64); 3] {
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        let right = [sy, -cy, 0.];
+        let up = [cy * sp, sy * sp, cp];
+        [0, 1, 2].map(|i| (right[i], -up[i]))
+    }
+}
+
+/// What a drag in the viewport sends (#352): the middle button and Shift
+/// always pan, the left button does what the selected mode does.
+pub fn drag_command(
+    mode: CameraAction,
+    middle: bool,
+    shift: bool,
+    x: f64,
+    y: f64,
+) -> rosm_scene::CameraCommand {
+    use rosm_scene::CameraCommand;
+    if middle || shift || mode == CameraAction::Pan {
+        CameraCommand::Pan { x, y }
+    } else {
+        CameraCommand::Orbit { x, y }
+    }
+}
+
+/// The Scene view's camera toolbar (#152, #352). Orbit and Pan are the
+/// left button's drag modes, one always selected; the others are each one
+/// scene worker command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraAction {
-    SelectRobot,
     Orbit,
     Pan,
+    TopDown,
     Follow,
+    SelectRobot,
     ResetCamera,
 }
 
 impl CameraAction {
-    pub const ALL: [Self; 5] = [
-        Self::SelectRobot,
+    pub const ALL: [Self; 6] = [
         Self::Orbit,
         Self::Pan,
+        Self::TopDown,
         Self::Follow,
+        Self::SelectRobot,
         Self::ResetCamera,
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::SelectRobot => "Select robot",
             Self::Orbit => "Orbit",
             Self::Pan => "Pan",
+            Self::TopDown => "Top-down",
             Self::Follow => "Follow",
+            Self::SelectRobot => "Select robot",
             Self::ResetCamera => "Reset camera",
         }
+    }
+    /// Orbit and Pan select a drag mode and send nothing.
+    pub fn is_mode(self) -> bool {
+        matches!(self, Self::Orbit | Self::Pan)
     }
 }
 
@@ -5346,7 +5494,8 @@ impl WorkbenchState {
             action => action.label(),
         }
     }
-    /// The command an action sends. Select robot focuses, and Follow
+    /// The command an action sends; a drag mode sends none. Top-down
+    /// looks straight down. Select robot focuses, and Follow
     /// follows, the selected entity, or else the first model with two or
     /// more links, a robot rather than a ground plane or a circuit (#260);
     /// with neither it sends nothing. Follow while on stops following.
@@ -5357,7 +5506,6 @@ impl WorkbenchState {
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
         let target = || selected.or_else(|| self.robot());
-        // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
             CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
             CameraAction::Follow if self.following().is_some() => {
@@ -5366,8 +5514,8 @@ impl WorkbenchState {
             CameraAction::Follow => CameraCommand::Follow {
                 entity: Some(target()?),
             },
-            CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
-            CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },
+            CameraAction::Orbit | CameraAction::Pan => return None,
+            CameraAction::TopDown => self.camera.top_down().look(),
             CameraAction::ResetCamera => CameraCommand::ResetCamera,
         })
     }

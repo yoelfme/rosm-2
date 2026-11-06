@@ -1524,12 +1524,24 @@ cameras. Camera input that arrives faster than the scene worker reads it is
 merged, not dropped: orbit and pan steps add, zoom amounts add, and a resize
 replaces the one before it (#259). Once the scene worker is gone, the first camera command logs
 `Scene disconnected; camera commands are dropped` in the Workbench tab and later
-ones are dropped silently (#182). The Scene view's status line counts the frames
-and appends the worker's diagnostics (#183), counted and named, as `scene.md`
-lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
-The run record stores the last list as `scene_diagnostics`, also after the
-simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
-picks the presented frame, and entity controls focus the application camera.
+ones are dropped silently (#182). The Scene view's frame chip reads `{presented}/{produced} fps` for the last
+second in mono, amber below 90 %; its tooltip and VoiceOver value keep the
+sentence `Frames from the visualization worker; presented {p} of {n} this second`
+(#352). The worker's diagnostics (#183) show as a separate amber chip
+`{n} not rendered`; a click lists them, as `scene.md` names them, in the
+inspector. The run record stores the last list as `scene_diagnostics`, also
+after the simulation stopped. The camera toolbar has Orbit and Pan, the left
+button's drag modes (Orbit by default), then Top-down, Follow, Select robot and
+Reset camera. Middle-drag and Shift-drag always pan, scroll or +/− zooms, arrow
+keys orbit, Shift+arrow keys pan, and right-click picks the presented frame.
+The scene thread turns each orbit step into an absolute `look` (yaw and pitch),
+and the worker keeps the pitch between 5 and 89 degrees and the orbit target on
+or above the ground, so the camera never goes below the ground plane. The axis
+gizmo draws X red, Y green and Z blue from that direction; a click on an axis
+end looks along it from its positive side, and the centre is Top-down. A hint
+names the gestures until the first camera move in the workspace, and `Layout`
+keeps that it was seen. The worker draws a 1 m grid on the ground. Entity
+controls focus the application camera.
 Select robot focuses the selected entity, or else the first model the
 simulation configuration's `models` spawns, or else the first model with two
 or more links, so a ground plane or a circuit is never taken for the robot; with

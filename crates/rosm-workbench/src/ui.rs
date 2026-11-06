@@ -14,6 +14,7 @@ use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arg
 use crate::settings::{
     PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
 };
+use crate::state::{Axis, drag_command};
 use crate::state::{
     CAPABILITIES, CameraAction, EVALUATION_RUN, EVALUATION_TITLE, EXTERNAL_OWNERSHIP,
     FailureAction, GraphSelection, Inspector, LAUNCH_FORM_BODY, LAUNCH_FORM_OPEN,
@@ -134,6 +135,10 @@ enum Action {
     Topic(Value),
     Entity(u64),
     FocusCamera,
+    /// Select the Scene's left-button drag mode, Orbit or Pan (#352).
+    CameraMode(CameraAction),
+    /// Show or hide the scene worker's diagnostics in the inspector (#352).
+    ToggleSceneDiagnostics,
     ToggleEntityDetails,
     /// Show or hide the selected topic's latest message as decoded (#149).
     ToggleRawMessage,
@@ -246,6 +251,12 @@ struct Workbench {
     entity_details: bool,
     /// The inspector shows the banners' full text (#353).
     banner_details: bool,
+    /// The left button's drag mode in the Scene, Orbit or Pan (#352).
+    camera_mode: CameraAction,
+    /// The inspector lists what the scene worker did not render (#352).
+    scene_diagnostics_shown: bool,
+    /// The pointer is over the Scene frame chip, which shows its sentence.
+    frame_chip_hovered: bool,
     raw_message: bool,
     view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
@@ -458,6 +469,9 @@ impl Workbench {
             selected_entity: None,
             entity_details: false,
             banner_details: false,
+            camera_mode: CameraAction::Orbit,
+            scene_diagnostics_shown: false,
+            frame_chip_hovered: false,
             raw_message: false,
             view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
@@ -1015,6 +1029,15 @@ impl Workbench {
     /// becomes the inline diagnostic and the change stays), tell the backend
     /// whether the split shows Scene, and set the menus again so the View
     /// items read the new state.
+    /// Send a camera command. The first camera move in a workspace hides
+    /// the gesture hint for good (#352).
+    fn send_camera(&mut self, command: CameraCommand, cx: &mut Context<Self>) {
+        self.controller.send(Command::Camera(command));
+        if !self.layout.camera_hint_seen {
+            self.layout.camera_hint_seen = true;
+            self.save_layout(cx);
+        }
+    }
     fn save_layout(&mut self, cx: &mut Context<Self>) {
         if let Some(root) = &self.workspace_root {
             self.settings_diagnostic = self
@@ -1427,11 +1450,16 @@ impl Workbench {
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Link(action) => self.invoke(*action, window, cx),
+            Action::Send(Command::Camera(command)) => self.send_camera(command, cx),
             Action::Send(command) => {
                 if matches!(command, Command::Start) {
                     self.flush_arguments();
                 }
                 self.controller.send(command)
+            }
+            Action::CameraMode(mode) => self.camera_mode = mode,
+            Action::ToggleSceneDiagnostics => {
+                self.scene_diagnostics_shown = !self.scene_diagnostics_shown
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::SplitView(view) => {
@@ -1530,8 +1558,7 @@ impl Workbench {
             Action::FocusCamera => self.camera_focus.focus(window),
             Action::Entity(id) => {
                 self.selected_entity = Some(id);
-                self.controller
-                    .send(Command::Camera(CameraCommand::Focus { entity: id }));
+                self.send_camera(CameraCommand::Focus { entity: id }, cx);
             }
             Action::SelectNode(node) => {
                 // A node and a topic are never both selected.
@@ -1682,7 +1709,8 @@ impl Workbench {
         let label = label.into();
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::SplitView(view) if Some(*view) == self.layout.split)
-            || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
+            || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab)
+            || matches!(&action, Action::CameraMode(mode) if *mode == self.camera_mode);
         // Stop owned run is the one live action while a run is active (#146).
         // Reset world in the reset confirmation is raised too (#147).
         let emphasized = matches!(&action, Action::Send(Command::Stop))
@@ -1717,9 +1745,7 @@ impl Workbench {
                             .bg(rgb(tokens::color("tab-underline"))),
                     )
                 }),
-            Action::Send(Command::Editor | Command::Camera(_))
-            | Action::Entity(_)
-            | Action::Link(_) => base
+            Action::Send(Command::Editor) | Action::Link(_) => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
@@ -1880,6 +1906,7 @@ impl Workbench {
             Action::Topic(topic) => topic["name"]
                 .as_str()
                 .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
+            Action::CameraMode(mode) => *mode == self.camera_mode,
             _ => false,
         };
         styled
@@ -2617,24 +2644,35 @@ impl Workbench {
                     view.drag = Some(event.position);
                 }),
             )
-            .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, _| {
+            // The middle button always pans (#352).
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(|view, event: &MouseDownEvent, window, _| {
+                    view.camera_focus.focus(window);
+                    view.drag = Some(event.position);
+                }),
+            )
+            .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, cx| {
                 // A splitter drag that crosses the viewport never orbits (#351).
                 if view.splitter.is_some() {
                     view.drag = None;
                     return;
                 }
-                if event.pressed_button == Some(MouseButton::Left) {
+                let middle = event.pressed_button == Some(MouseButton::Middle);
+                if middle || event.pressed_button == Some(MouseButton::Left) {
                     if let Some(previous) = view.drag {
                         let delta = event.position - previous;
                         let x = f32::from(delta.x) as f64;
                         let y = f32::from(delta.y) as f64;
                         if x != 0. || y != 0. {
-                            view.controller
-                                .send(Command::Camera(if event.modifiers.shift {
-                                    CameraCommand::Pan { x, y }
-                                } else {
-                                    CameraCommand::Orbit { x, y }
-                                }));
+                            let command = drag_command(
+                                view.camera_mode,
+                                middle,
+                                event.modifiers.shift,
+                                x,
+                                y,
+                            );
+                            view.send_camera(command, cx);
                         }
                     }
                     view.drag = Some(event.position);
@@ -2644,6 +2682,12 @@ impl Workbench {
             }))
             .on_mouse_up(
                 MouseButton::Left,
+                cx.listener(|view, _, _, _| {
+                    view.drag = None;
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Middle,
                 cx.listener(|view, _, _, _| {
                     view.drag = None;
                 }),
@@ -2666,24 +2710,36 @@ impl Workbench {
             )
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
                 let delta = event.delta.pixel_delta(px(16.));
-                view.controller.send(Command::Camera(CameraCommand::Zoom {
-                    amount: f32::from(delta.y) as f64 * 0.01,
-                }));
+                view.send_camera(
+                    CameraCommand::Zoom {
+                        amount: f32::from(delta.y) as f64 * 0.01,
+                    },
+                    cx,
+                );
                 cx.stop_propagation();
             }))
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                // Arrows orbit, Shift+arrows pan (#352).
+                let step = |x, y| {
+                    let mode = if event.keystroke.modifiers.shift {
+                        CameraAction::Pan
+                    } else {
+                        CameraAction::Orbit
+                    };
+                    Some(drag_command(mode, false, false, x, y))
+                };
                 let command = match event.keystroke.key.as_str() {
-                    "left" => Some(CameraCommand::Orbit { x: -10., y: 0. }),
-                    "right" => Some(CameraCommand::Orbit { x: 10., y: 0. }),
-                    "up" => Some(CameraCommand::Orbit { x: 0., y: -10. }),
-                    "down" => Some(CameraCommand::Orbit { x: 0., y: 10. }),
+                    "left" => step(-10., 0.),
+                    "right" => step(10., 0.),
+                    "up" => step(0., -10.),
+                    "down" => step(0., 10.),
                     "+" | "=" => Some(CameraCommand::Zoom { amount: 0.2 }),
                     "-" => Some(CameraCommand::Zoom { amount: -0.2 }),
                     "0" => Some(CameraCommand::ResetCamera),
                     _ => None,
                 };
                 if let Some(command) = command {
-                    view.controller.send(Command::Camera(command));
+                    view.send_camera(command, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -2697,7 +2753,7 @@ impl Workbench {
                         if visible.size.width > px(0.) && visible.size.height > px(0.) {
                             ax_nodes.borrow_mut().push(AxNode {
                                 id: "scene-camera".into(),
-                                label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
+                                label: "Scene camera. Arrow keys orbit, Shift and arrow keys pan, plus and minus zoom, zero resets.".into(),
                                 value: String::new(),
                                 role: AxRole::Button, enabled: image.is_some(),
                                 bounds: visible, focused: camera_focus.is_focused(window), selected: false,
@@ -2795,7 +2851,8 @@ impl Workbench {
         if let Some(generation) = hud.generation {
             top = top.child(self.text_block(format!("generation {generation}")));
         }
-        // An opaque backing, so the links keep their contrast on a light world (#260).
+        // The camera toolbar (#352) on an opaque backing, so it keeps its
+        // contrast on a light world (#260).
         let mut actions = div()
             .flex()
             .items_center()
@@ -2803,12 +2860,20 @@ impl Workbench {
             .px_1()
             .rounded(px(tokens::RADIUS_CONTROL))
             .bg(rgb(DEEP));
+        let live = self.state.frame.is_some();
         for action in CameraAction::ALL {
+            let id = SharedString::from(format!("camera-{action:?}"));
+            let label = self.state.camera_label(action, self.selected_entity);
+            if action.is_mode() {
+                actions =
+                    actions.child(self.button(id, label, Action::CameraMode(action), live, cx));
+                continue;
+            }
             let command = self.state.camera_command(action, self.selected_entity);
-            let enabled = command.is_some() && self.state.frame.is_some();
+            let enabled = command.is_some() && live;
             actions = actions.child(self.button(
-                SharedString::from(format!("camera-{action:?}")),
-                self.state.camera_label(action, self.selected_entity),
+                id,
+                label,
                 // Select robot also selects the entity it focuses.
                 match command {
                     Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
@@ -2820,37 +2885,49 @@ impl Workbench {
                 cx,
             ));
         }
-        let axis = |label: &'static str| {
-            div()
-                .text_size(px(SIZE_SECONDARY))
-                .text_color(rgb(TEXT_SECONDARY))
-                .child(label)
-        };
-        // The gizmo and the caption get the links' opaque backing, so they
-        // read on a light world too (#289).
+        // The gizmo, the chips and the hint get the toolbar's opaque
+        // backing, so they read on a light world too (#289).
         let backing = || {
             div()
                 .px_1()
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .bg(rgb(DEEP))
         };
-        let gizmo = backing()
-            .flex()
-            .items_end()
-            .gap_1()
-            .child(
-                div().flex().flex_col().child(axis("z")).child(
-                    div()
-                        .w(px(tokens::SWATCH * 2.))
-                        .h(px(tokens::SWATCH * 2.))
-                        .border_l_1()
-                        .border_b_1()
-                        .border_color(rgb(TEXT_SECONDARY)),
-                ),
-            )
-            .child(axis("x"))
-            .child(axis("y"));
+        let gizmo = self.gizmo(live, cx);
         let inset = px(VIEW_PADDING[0]);
+        let mut status = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(self.frame_chip(hud.frames, hud.status, cx));
+        if !hud.not_rendered.is_empty() {
+            let count = format!("{} not rendered", hud.not_rendered.len());
+            status = status.child(
+                self.control(
+                    "scene-not-rendered".into(),
+                    format!("{count}. Show the list in the inspector."),
+                    div()
+                        .id("scene-not-rendered")
+                        .relative()
+                        .px_1()
+                        .rounded(px(tokens::RADIUS_CONTROL))
+                        .border_1()
+                        .border_color(rgb(AMBER))
+                        .bg(rgb(DEEP))
+                        .text_size(px(SIZE_SECONDARY))
+                        .text_color(rgb(AMBER))
+                        .child(count),
+                    Action::ToggleSceneDiagnostics,
+                    true,
+                    cx,
+                ),
+            );
+        }
+        let hint = (!self.layout.camera_hint_seen).then(|| {
+            backing().child(self.text_block(
+                "Drag to orbit. Shift-drag or middle-drag to pan. Scroll to zoom. Right-click to select.",
+            ))
+        });
         div()
             .relative()
             .size_full()
@@ -2878,6 +2955,7 @@ impl Workbench {
                     .items_start()
                     .gap_2()
                     .child(gizmo)
+                    .children(hint)
                     .child(
                         div()
                             .w_full()
@@ -2885,10 +2963,176 @@ impl Workbench {
                             .justify_between()
                             .items_center()
                             .gap_3()
-                            .child(backing().child(self.text_block(hud.status)))
+                            .child(status)
                             .child(actions),
                     ),
             )
+            .into_any_element()
+    }
+    /// The live axis gizmo (#352): each world axis drawn from the camera
+    /// direction in its token colour, its end a button that looks along it,
+    /// and the centre a button for Top-down.
+    fn gizmo(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
+        const SIZE: f32 = 64.;
+        const LENGTH: f32 = 22.;
+        const END: f32 = 16.;
+        let camera = self.state.camera;
+        let ends: Vec<_> = Axis::ALL
+            .into_iter()
+            .zip(camera.axes())
+            .map(|(axis, (x, y))| (axis, x as f32 * LENGTH, y as f32 * LENGTH))
+            .collect();
+        let colour = |axis: Axis| match axis {
+            Axis::X => tokens::color("axis-x"),
+            Axis::Y => tokens::color("axis-y"),
+            Axis::Z => tokens::color("axis-z"),
+        };
+        let lines = ends.clone();
+        let mut gizmo = div()
+            .relative()
+            .w(px(SIZE))
+            .h(px(SIZE))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP))
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let centre = bounds.center();
+                        for (axis, x, y) in &lines {
+                            let mut line = PathBuilder::stroke(px(2.));
+                            line.move_to(centre);
+                            line.line_to(centre + point(px(*x), px(*y)));
+                            if let Ok(path) = line.build() {
+                                window.paint_path(path, rgb(colour(*axis)));
+                            }
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            );
+        let at = |x: f32, y: f32, size: f32| (SIZE / 2. + x - size / 2., SIZE / 2. + y - size / 2.);
+        let (left, top) = at(0., 0., 10.);
+        gizmo = gizmo.child(
+            div().absolute().left(px(left)).top(px(top)).child(
+                self.control(
+                    "gizmo-top-down".into(),
+                    "Top-down".into(),
+                    div()
+                        .id("gizmo-top-down")
+                        .size(px(10.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(rgb(TEXT_SECONDARY))
+                        .bg(rgb(DEEP)),
+                    Action::Send(Command::Camera(camera.top_down().look())),
+                    enabled,
+                    cx,
+                ),
+            ),
+        );
+        for (axis, x, y) in ends {
+            let id = SharedString::from(format!("gizmo-axis-{}", axis.label()));
+            let (left, top) = at(x, y, END);
+            gizmo = gizmo.child(
+                div().absolute().left(px(left)).top(px(top)).child(
+                    self.control(
+                        id.clone().into(),
+                        format!("Look along the {} axis", axis.label()),
+                        div()
+                            .id(id)
+                            .size(px(END))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .border_1()
+                            .border_color(transparent_black())
+                            .text_size(px(SIZE_SECONDARY))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(colour(axis)))
+                            .child(axis.label()),
+                        Action::Send(Command::Camera(camera.snap(axis).look())),
+                        enabled,
+                        cx,
+                    ),
+                ),
+            );
+        }
+        gizmo.into_any_element()
+    }
+    /// The frame chip (#352): `25/26 fps` in mono, amber below 90 %. A
+    /// hover shows the full sentence above it, which is also its
+    /// VoiceOver value.
+    fn frame_chip(&self, chip: StatusNode, sentence: String, cx: &mut Context<Self>) -> AnyElement {
+        let nodes = self.ax_nodes.clone();
+        let (id, label) = (chip.id, chip.label.clone());
+        let value = sentence.clone();
+        div()
+            .id(id)
+            .relative()
+            .px_1()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP))
+            .font_family(tokens::MONO_FAMILY)
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(tokens::color(chip.tone.tokens().text)))
+            .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
+                view.frame_chip_hovered = *hovered;
+                cx.notify();
+            }))
+            .child(chip.label)
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id: id.into(),
+                                label,
+                                value,
+                                role: AxRole::StaticText,
+                                enabled: true,
+                                bounds,
+                                focused: false,
+                                selected: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .when(self.frame_chip_hovered, |el| {
+                el.child(
+                    div().absolute().top_0().left_0().child(
+                        deferred(
+                            anchored()
+                                .anchor(Corner::BottomLeft)
+                                .offset(point(px(0.), px(-4.)))
+                                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .px_2()
+                                        .py_1()
+                                        .bg(rgb(RAISED))
+                                        .border(px(tokens::HAIRLINE))
+                                        .border_color(rgb(LINE))
+                                        .rounded(px(tokens::RADIUS_CONTROL))
+                                        .font_family(tokens::UI_FAMILY)
+                                        .text_color(rgb(TEXT))
+                                        .child(sentence),
+                                ),
+                        )
+                        .with_priority(1),
+                    ),
+                )
+            })
             .into_any_element()
     }
     /// The 4 px hit area of one splitter (#351), `at` px from the region
@@ -3776,6 +4020,31 @@ impl Workbench {
             }
         }
         inspector = self.render_failures(inspector, cx);
+        // The `N not rendered` chip's list (#352).
+        if self.focused_view() == View::Scene
+            && self.scene_diagnostics_shown
+            && let SceneView::Live(hud) = self.state.scene_view(self.selected_entity)
+            && !hud.not_rendered.is_empty()
+        {
+            inspector = inspector
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{} not rendered", hud.not_rendered.len())),
+                )
+                .children(
+                    hud.not_rendered
+                        .into_iter()
+                        .map(|line| self.diagnostic_block(line)),
+                )
+                .child(self.button(
+                    "scene-not-rendered-hide",
+                    "Hide list",
+                    Action::ToggleSceneDiagnostics,
+                    true,
+                    cx,
+                ));
+        }
         if self.focused_view() == View::Scene {
             let entity_id = self.selected_entity;
             let entity = self
