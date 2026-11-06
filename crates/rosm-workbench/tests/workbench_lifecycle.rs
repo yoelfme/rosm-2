@@ -3035,7 +3035,8 @@ fn opening_a_simulation_shows_the_scene() {
     let state = wait_for_owned(&controller, |state| state.simulation_open());
     assert_eq!(state.view, View::Scene);
     drop(controller);
-    fs::remove_dir_all(root).unwrap();
+    // A worker may still write its evidence after the drop; the cleanup is best effort.
+    let _ = fs::remove_dir_all(root);
 }
 
 /// With a simulation open, Start program starts the built program through
