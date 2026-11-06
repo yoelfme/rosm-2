@@ -150,6 +150,10 @@ enum Action {
     OverlaysMenu,
     /// Open or close the camera toolbar's More menu in a narrow pane (#350).
     CameraMenu,
+    /// Open or close the header's Appearance menu (#349).
+    AppearanceMenu,
+    /// A choice in the header's Appearance menu, as View → Appearance (#349).
+    Appearance(Appearance),
     /// Turn one Scene overlay on or off (#354).
     ToggleOverlay(SceneOverlay),
     ToggleEntityDetails,
@@ -305,6 +309,8 @@ struct Workbench {
     overlays_menu: bool,
     /// The camera toolbar's More menu is open (#350).
     camera_menu: bool,
+    /// The header's Appearance menu is open (#349).
+    appearance_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
     /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
@@ -517,6 +523,7 @@ impl Workbench {
             program_menu: false,
             overlays_menu: false,
             camera_menu: false,
+            appearance_menu: false,
             graph_scope: views::Scope::AroundSelection,
             graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
@@ -1664,6 +1671,11 @@ impl Workbench {
             }
             Action::OverlaysMenu => self.overlays_menu = !self.overlays_menu,
             Action::CameraMenu => self.camera_menu = !self.camera_menu,
+            Action::AppearanceMenu => self.appearance_menu = !self.appearance_menu,
+            Action::Appearance(appearance) => {
+                self.appearance_menu = false;
+                self.choose_appearance(appearance, window, cx);
+            }
             Action::ToggleOverlay(overlay) => {
                 let on = &mut self.layout.scene_overlays[overlay as usize];
                 *on = !*on;
@@ -2112,6 +2124,7 @@ impl Workbench {
                 .as_str()
                 .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
             Action::CameraMode(mode) => *mode == self.camera_mode,
+            Action::Appearance(appearance) => *appearance == self.appearance,
             action => self.top_down_active(action),
         };
         styled
@@ -3384,6 +3397,72 @@ impl Workbench {
                 "camera-overlays",
                 "Overlays",
                 Action::OverlaysMenu,
+                true,
+                cx,
+            ))
+            .children(menu)
+            .into_any_element()
+    }
+    /// The header's Appearance button and its menu (#349): System, Light
+    /// and Dark, the same choice as View → Appearance, with a check on the
+    /// current one.
+    fn appearance_control(&self, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.appearance_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                // It takes every click, so nothing under a row acts (#279).
+                .occlude()
+                // A press outside closes it and does nothing more (#349).
+                .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                    view.appearance_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                }))
+                .top(px(tokens::BUTTON_HEIGHT + 4.))
+                .right_0()
+                .min_w(px(tokens::MENU_MIN_WIDTH))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .bg(rgb(theme().panel))
+                .border_1()
+                .border_color(rgb(theme().line))
+                .rounded(px(tokens::RADIUS_CONTROL));
+            for appearance in Appearance::ALL {
+                let id = SharedString::from(format!("appearance-{appearance:?}"));
+                let on = appearance == self.appearance;
+                let styled = div()
+                    .id(id.clone())
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px(px(tokens::BUTTON_PADDING_X))
+                    .py_1()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .text_size(px(SIZE_BODY))
+                    .text_color(rgb(theme().text))
+                    .child(div().w(px(12.)).child(if on { "\u{2713}" } else { "" }))
+                    .child(div().whitespace_nowrap().child(appearance.label()));
+                menu = menu.child(self.control_with_value(
+                    id.into(),
+                    appearance.label().to_owned(),
+                    if on { "Selected" } else { "Not selected" }.to_owned(),
+                    styled,
+                    Action::Appearance(appearance),
+                    true,
+                    cx,
+                ));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .relative()
+            .child(self.button(
+                "appearance",
+                format!("Appearance: {}", self.appearance.label()),
+                Action::AppearanceMenu,
                 true,
                 cx,
             ))
@@ -6195,12 +6274,14 @@ impl Render for Workbench {
                     && (view.journal_menu
                         || view.program_menu
                         || view.overlays_menu
-                        || view.camera_menu)
+                        || view.camera_menu
+                        || view.appearance_menu)
                 {
                     // Escape closes an open popover and leaves the selection (#173).
                     view.journal_menu = false;
                     view.overlays_menu = false;
                     view.camera_menu = false;
+                    view.appearance_menu = false;
                     if view.program_menu {
                         // Closing removes the arguments field, a write moment (#91).
                         view.flush_arguments();
@@ -6288,13 +6369,19 @@ impl Render for Workbench {
                     .border_b_1()
                     .border_color(rgb(theme().line))
                     .child(identity)
-                    .child(status.child(separator()).child(self.button(
-                        "editor",
-                        "Open in editor",
-                        Action::Send(Command::Editor),
-                        self.state.editor_target().is_some(),
-                        cx,
-                    )))
+                    .child(
+                        status
+                            .child(separator())
+                            .child(self.button(
+                                "editor",
+                                "Open in editor",
+                                Action::Send(Command::Editor),
+                                self.state.editor_target().is_some(),
+                                cx,
+                            ))
+                            // View → Appearance in the window too (#349).
+                            .child(self.appearance_control(cx)),
+                    )
             })
             .child(self.launch_bar(sizes.launch_bar, window, cx))
             .child(
