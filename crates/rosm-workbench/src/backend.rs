@@ -7,12 +7,12 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
-        EvaluationMemory, EvaluationRequest, GraphSelection, InputField,
-        LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LaunchForm, LifecycleCompletion,
-        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
-        OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
-        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
-        SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
+        EvaluationRequest, GraphSelection, InputField, LAUNCH_FILE_BESIDE_SIMULATION,
+        LISTED_RECORDS, LaunchForm, LifecycleCompletion, LifecycleInput, LifecycleLabel,
+        LifecycleOperation, LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE,
+        OutputSource, OwnedInput, ParameterCompletion, ParameterInput, ParameterOperation,
+        ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode,
+        Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
         launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
@@ -485,8 +485,9 @@ struct Backend {
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
-    /// The launch files the user chose to evaluate (#326).
-    evaluation_memory: EvaluationMemory,
+    /// The settings file that keeps the launch files the user chose to
+    /// evaluate across restarts (#326, #335).
+    settings: Result<crate::settings::SettingsStore, String>,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -522,7 +523,7 @@ impl Backend {
             lifecycle_inflight: None,
             refused_node: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
-            evaluation_memory: EvaluationMemory::default(),
+            settings: crate::settings::SettingsStore::in_application_support(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -1898,16 +1899,25 @@ impl Backend {
                 arguments,
                 evaluate,
             } => {
-                let selection = self
-                    .prepared
-                    .as_ref()
-                    .ok_or(SELECT_RUNTIME_FIRST)?
-                    .selection()
-                    .clone();
-                if evaluate {
-                    self.evaluation_memory.approve(&file);
+                let prepared = self.prepared.as_ref().ok_or(SELECT_RUNTIME_FIRST)?;
+                let selection = prepared.selection().clone();
+                let root = prepared.workspace.root.clone();
+                let settings = self.settings.as_ref().map_err(String::clone);
+                if evaluate
+                    && let Err(error) = settings
+                        .clone()
+                        .and_then(|store| store.approve_evaluation(&root, &file))
+                {
+                    // The run the user chose goes on; only the memory is lost.
+                    self.edit(|s| {
+                        s.diagnostic = Some(format!("Cannot write application settings: {error}"))
+                    });
                 }
-                let evaluate = self.evaluation_memory.approved(&file);
+                // A read fault asks again, as an unknown file does.
+                let evaluate = evaluate
+                    || settings
+                        .and_then(|store| store.evaluation_approved(&root, &file))
+                        .unwrap_or(false);
                 let assets = if evaluate {
                     Some(
                         rosm_runtime::assets::RuntimeAssets::resolve(

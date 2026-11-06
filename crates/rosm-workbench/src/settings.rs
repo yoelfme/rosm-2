@@ -3,8 +3,9 @@
 //! file lives in the application support directory under the user's Library
 //! and is never written inside a workspace. One versioned JSON file maps each
 //! canonical absolute workspace root to its layout, per program to the
-//! remembered arguments text (#91), and to the window's current runtime
-//! selection while a window shows that workspace (#98).
+//! remembered arguments text (#91), to the window's current runtime
+//! selection while a window shows that workspace (#98), and per launch file
+//! to its digest when the user chose to evaluate it (#335).
 use crate::{
     layout::Layout,
     state::{ProgramIdentity, split_arguments},
@@ -42,6 +43,10 @@ struct WorkspaceSettings {
     /// reads it for the workspace that contains its current directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection: Option<PathBuf>,
+    /// The launch files the user chose to evaluate (spec #320 Q10), each with
+    /// its digest at that moment: the choice holds until the file changes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    evaluations: BTreeMap<String, String>,
 }
 
 /// One write the selection entry tracker asks for (#98).
@@ -254,6 +259,33 @@ impl SettingsStore {
             .or_default()
             .selection = selection.map(Path::to_path_buf);
         self.save(file)
+    }
+
+    /// Remember that the user chose to evaluate the launch `file` under
+    /// `workspace_root`, with the file's digest now (#335).
+    pub fn approve_evaluation(&self, workspace_root: &Path, file: &Path) -> Result<(), String> {
+        let digest = rosm_runtime::evidence::digest_file(file).map_err(|e| e.to_string())?;
+        let mut file_settings = self.load()?;
+        file_settings
+            .workspaces
+            .entry(key(workspace_root))
+            .or_default()
+            .evaluations
+            .insert(key(file), digest);
+        self.save(file_settings)
+    }
+
+    /// Whether the user chose to evaluate the launch `file` under
+    /// `workspace_root` and the file has not changed since (#335).
+    pub fn evaluation_approved(&self, workspace_root: &Path, file: &Path) -> Result<bool, String> {
+        let settings = self.load()?;
+        Ok(settings
+            .workspaces
+            .get(&key(workspace_root))
+            .and_then(|workspace| workspace.evaluations.get(&key(file)))
+            .is_some_and(|digest| {
+                rosm_runtime::evidence::digest_file(file).is_ok_and(|now| now == *digest)
+            }))
     }
 
     /// Remember `layout` for `workspace_root`. The file is read first so other
