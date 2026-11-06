@@ -6930,46 +6930,54 @@ pub fn run(startup: Startup) {
             )
             .expect("open native workbench");
         // The menu actions act on the workbench window, the only window.
+        let w = workbench;
         cx.on_action(move |_: &ShowCapabilities, cx| {
-            let _ = workbench.update(cx, |view, window, cx| {
+            on_workbench(w, cx, |view, window, cx| {
                 view.open_modal(Modal::Capabilities, window, cx)
-            });
+            })
         });
         cx.on_action(move |_: &ToggleInspector, cx| {
-            let _ = workbench.update(cx, |view, _, cx| {
+            on_workbench(w, cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_inspector, cx)
-            });
+            })
         });
         cx.on_action(move |_: &ToggleRunOutput, cx| {
-            let _ = workbench.update(cx, |view, _, cx| {
+            on_workbench(w, cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_run_output, cx)
-            });
+            })
         });
+        // An open modal keeps the layout behind it (#349).
         cx.on_action(move |_: &ToggleSidebar, cx| {
-            let _ = workbench.update(cx, |view, _, cx| {
-                view.toggle_region(Layout::toggle_sidebar, cx)
-            });
+            on_workbench(w, cx, |view, _, cx| {
+                if view.modal.open_modal().is_none() {
+                    view.toggle_region(Layout::toggle_sidebar, cx)
+                }
+            })
         });
         cx.on_action(move |_: &ToggleSplit, cx| {
-            let _ = workbench.update(cx, |view, _, cx| view.toggle_split(cx));
+            on_workbench(w, cx, |view, _, cx| {
+                if view.modal.open_modal().is_none() {
+                    view.toggle_split(cx)
+                }
+            })
         });
         cx.on_action(move |_: &OpenWorkspace, cx| {
-            let _ = workbench.update(cx, |view, window, cx| {
+            on_workbench(w, cx, |view, window, cx| {
                 if !view.state.is_busy() {
                     view.invoke(Action::Pick(Picker::Workspace), window, cx)
                 }
-            });
+            })
         });
         cx.on_action(move |_: &ShowShortcuts, cx| {
-            let _ = workbench.update(cx, |view, window, cx| {
+            on_workbench(w, cx, |view, window, cx| {
                 view.shortcut_search.set_content(String::new());
                 view.open_modal(Modal::Shortcuts, window, cx)
-            });
+            })
         });
         let choose = move |appearance: Appearance, cx: &mut App| {
-            let _ = workbench.update(cx, |view, window, cx| {
+            on_workbench(w, cx, move |view, window, cx| {
                 view.choose_appearance(appearance, window, cx)
-            });
+            })
         };
         cx.on_action(move |_: &AppearanceSystem, cx| choose(Appearance::System, cx));
         cx.on_action(move |_: &AppearanceLight, cx| choose(Appearance::Light, cx));
@@ -6977,12 +6985,27 @@ pub fn run(startup: Startup) {
         // shortcut: About is a native alert, not the in-window modal; move it
         // when a ticket asks.
         cx.on_action(move |_: &ShowAbout, cx| {
-            let _ = workbench.update(cx, |_, window, cx| {
+            on_workbench(w, cx, |_, window, cx| {
                 let version = format!("Version {}", env!("CARGO_PKG_VERSION"));
                 drop(window.prompt(PromptLevel::Info, "ROSM-2", Some(&version), &["Close"], cx));
-            });
+            })
         });
         cx.activate(true);
+    });
+}
+
+/// Run `f` on the workbench window for a menu or global key action. GPUI
+/// calls the global action listeners while it holds the window, so an
+/// update made there fails with "window not found": run it after (#349).
+fn on_workbench<R>(
+    workbench: WindowHandle<Workbench>,
+    cx: &mut App,
+    f: impl FnOnce(&mut Workbench, &mut Window, &mut Context<Workbench>) -> R + 'static,
+) {
+    cx.defer(move |cx| {
+        if let Err(error) = workbench.update(cx, f) {
+            eprintln!("menu action not run: {error}");
+        }
     });
 }
 
