@@ -124,6 +124,10 @@ struct Scene {
   // The window's `scene-sky` once it sent a theme (#356); it wins over the
   // world's background.
   std::optional<m::Color> sky;
+  // The window's `scene-ground-fill` once it sent a theme (#359); it wins
+  // over the material of each Z plane visual, the world's ground.
+  std::optional<m::Color> ground;
+  std::set<uint64_t> planes;
   std::set<std::string> loggedMeshes;
   // Filesystem faults of a periodic sync (#183), kept for the state: the
   // worker stays up and the entities keep their last state.
@@ -187,6 +191,7 @@ struct Scene {
         throw std::runtime_error("non-Z plane normal unsupported");
       node->AddGeometry(scene->CreatePlane());
       node->SetLocalScale(g.plane().size().x(), g.plane().size().y(), 1);
+      planes.insert(v.id());
       break;
     }
     case gz::msgs::Geometry::MESH: {
@@ -249,6 +254,23 @@ struct Scene {
       material->SetCastShadows(v.cast_shadows());
       node->SetMaterial(material);
     }
+    if (planes.count(v.id()))
+      paintGround(v.id());
+  }
+  // shortcut: only Z plane visuals count as ground; a world whose ground is
+  // a flat box keeps its own colour; widen when such a world is supported.
+  void paintGround(uint64_t id) {
+    if (!ground)
+      return;
+    auto node = entities.at(id).node;
+    // The node holds its own clone of the world material, if it has one.
+    auto material = node->Material();
+    if (!material) {
+      material = scene->CreateMaterial("material_" + std::to_string(id));
+      node->SetMaterial(material, false);
+    }
+    material->SetAmbient(*ground);
+    material->SetDiffuse(*ground);
   }
   // Directional, point and spot lights of the world and of links (#183):
   // pose, colours, attenuation, direction and cast_shadows as reported.
@@ -372,6 +394,7 @@ struct Scene {
       auto &e = entities.at(id);
       pickIds.erase(e.node->Id());
       scene->DestroyVisual(e.node, false);
+      planes.erase(id);
       auto material = scene->Material("material_" + std::to_string(id));
       if (material)
         scene->DestroyMaterial(material);
@@ -701,9 +724,9 @@ int run(int argc, char **argv) {
             auto grid = color("grid");
             gridMaterial->SetDiffuse(grid);
             gridMaterial->SetEmissive(grid);
-            // shortcut: the ground plane is a world model with its own
-            // material, so it keeps the world's colour; recolour it when a
-            // ticket asks.
+            model.ground = color("ground");
+            for (auto id : model.planes)
+              model.paintGround(id);
             model.sky = color("sky");
             scene->SetBackgroundColor(*model.sky);
           }

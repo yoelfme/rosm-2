@@ -1099,11 +1099,10 @@ impl Workbench {
         }
     }
     /// Paint the palette that `appearance` and the macOS appearance of
-    /// `window` select (#356). The Scene worker follows on its next turn.
-    // shortcut: the macOS title bar keeps the system appearance, so Light
-    // or Dark against the system shows a title bar of the other one; set
-    // the NSWindow appearance when GPUI exposes it.
+    /// `window` select (#356), and the title bar with it (#359). The Scene
+    /// worker follows on its next turn.
     fn apply_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
+        set_titlebar_appearance(window, self.appearance, cx);
         let macos_light = matches!(
             window.appearance(),
             WindowAppearance::Light | WindowAppearance::VibrantLight
@@ -6863,6 +6862,47 @@ impl Element for TerminalElement {
 
 /// The menu bar for a layout. The View items read Show or Hide for the
 /// current state, so the menus are set again after each toggle.
+/// Give the NSWindow, and so the title bar, the chosen appearance; System
+/// clears it so the window follows macOS (#359). GPUI 0.2.2 has no API for it.
+fn set_titlebar_appearance(window: &Window, appearance: Appearance, cx: &App) {
+    use objc::{class, msg_send, runtime::Object, sel, sel_impl};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    let name = match appearance {
+        Appearance::System => None,
+        Appearance::Light => Some(c"NSAppearanceNameAqua"),
+        Appearance::Dark => Some(c"NSAppearanceNameDarkAqua"),
+    };
+    let view: *mut Object = handle.ns_view.as_ptr().cast();
+    let ns_window: *mut Object = unsafe { msg_send![view, window] };
+    if ns_window.is_null() {
+        return;
+    }
+    let _: *mut Object = unsafe { msg_send![ns_window, retain] };
+    // The change reports back through GPUI's appearance callback, which
+    // borrows the app; so it is set on the next main-loop turn, not here.
+    cx.foreground_executor()
+        .spawn(async move {
+            unsafe {
+                let named: *mut Object = match name {
+                    Some(name) => {
+                        let name: *mut Object =
+                            msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+                        msg_send![class!(NSAppearance), appearanceNamed: name]
+                    }
+                    None => std::ptr::null_mut(),
+                };
+                let _: () = msg_send![ns_window, setAppearance: named];
+                let _: () = msg_send![ns_window, release];
+            }
+        })
+        .detach();
+}
 fn menus(layout: Layout, appearance: Appearance) -> Vec<Menu> {
     // shortcut: GPUI 0.2.2 menu items have no check state, so the chosen
     // appearance carries a check mark in its label; use a native one when
