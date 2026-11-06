@@ -195,6 +195,7 @@ graph:
   dimmed-box-opacity: 0.35
   dimmed-edge-opacity: 0.3
   zoom-min: 0.25
+  zoom-fit-min: 0.75
   zoom-max: 2
   zoom-step: 0.25
   zoom-default: 1

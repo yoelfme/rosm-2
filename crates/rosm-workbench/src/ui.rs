@@ -203,8 +203,8 @@ enum Action {
     GraphScope(views::Scope),
     /// Draw the Graph diagram at this zoom factor (#169).
     GraphZoom(f32),
-    /// `Fit`: the zoom that shows the whole drawing, scrolled to the
-    /// top-left (#174).
+    /// `Fit`: the zoom that shows the whole drawing, at least 75% so node
+    /// names stay readable (#358), scrolled to the top-left (#174).
     GraphFit,
     /// Open or close the Graph legend popover (#169).
     GraphLegend,

@@ -59,6 +59,7 @@
     "dimmed-edge-opacity": 0.3,
     "zoom": {
       "min": 0.25,
+      "fit-min": 0.75,
       "max": 2,
       "step": 0.25,
       "default": 1
