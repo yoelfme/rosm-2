@@ -4912,14 +4912,15 @@ impl WorkbenchState {
             // A generation advances only through a reset, so a later
             // generation at time zero is a completed reset. The clock chip
             // shows the time and the Scene's chip the generation, so the
-            // phrase fits at 1280 px (#350).
+            // phrase fits at 1280 px (#350). A plain pause leaves the time to
+            // the chip too and reads `paused` as a run reads `running`, so it
+            // fits beside the program controls at 1280 px (#361).
             World::Paused => (
                 match (seconds("simulation_ns"), generation) {
                     (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
                         "reset, paused".to_owned()
                     }
-                    (Some(time), _) => format!("paused at {time}, observed"),
-                    (None, _) => "paused, observed".to_owned(),
+                    _ => "paused".to_owned(),
                 },
                 Tone::Amber,
             ),

@@ -1038,7 +1038,10 @@ for line in sys.stdin:
         );
         thread::sleep(Duration::from_millis(5));
     };
-    wait("paused at 4.200 s, observed");
+    wait("paused");
+    // The time moved to the clock chip (#361); the world still reports it.
+    let scene = controller.snapshot().scene.expect("the open simulation");
+    assert_eq!(scene["world"]["simulation_ns"], 4_200_000_000_u64);
     controller.send(Command::Reset);
     assert_eq!(wait("resetting, generation 1 → 2").tone, Tone::Amber);
     wait("reset, paused");
