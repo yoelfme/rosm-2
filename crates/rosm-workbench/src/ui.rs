@@ -5856,15 +5856,24 @@ impl Render for Workbench {
             Thresholds::DEFAULT,
             self.layout,
         );
+        // The strip and its tabs clip at the pane's edge, so a narrow split
+        // pane keeps them and the banner out of the second pane (#349).
         let mut tabs = div()
             .h(px(sizes.view_strip))
             .flex_shrink_0()
             .flex()
             .items_center()
+            .overflow_hidden()
             .border_b_1()
             .border_color(rgb(theme().line));
+        let mut view_tabs = div()
+            .h_full()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .overflow_hidden();
         for view in View::ALL {
-            tabs = tabs.child(self.button(
+            view_tabs = view_tabs.child(self.button(
                 ("tab", view as usize),
                 view.label(),
                 Action::View(view),
@@ -5872,6 +5881,7 @@ impl Render for Workbench {
                 cx,
             ));
         }
+        tabs = tabs.child(view_tabs);
         // A collapsed inspector has no header, so its Show button sits at the
         // end of the last tab row. The inspector header holds the Hide button.
         let mut show_inspector = self.layout.inspector_collapsed.then(|| {
