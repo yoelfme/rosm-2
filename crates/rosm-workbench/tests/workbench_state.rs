@@ -1400,10 +1400,10 @@ mod modal {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, letterbox, region_sizes,
-        scene_viewport_size,
+        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, inline_diagnostics, letterbox,
+        pane_widths, region_sizes, scene_viewport_size,
     };
-    use rosm_workbench::state::{StatusNode, Tone};
+    use rosm_workbench::state::{StatusNode, Tone, View};
 
     const T: Thresholds = Thresholds::DEFAULT;
 
@@ -1460,6 +1460,112 @@ mod layout {
             serde_json::from_str::<Layout>("{}").unwrap(),
             Layout::default()
         );
+    }
+
+    const W: (f32, f32) = (1440., 900.);
+
+    /// Each splitter stays within the limits of spec #349, and a
+    /// double-click sets the drawn size again (#351).
+    #[test]
+    fn a_drag_stays_within_the_limits_and_a_reset_sets_the_drawn_size() {
+        let mut layout = Layout::default();
+        let at = |layout: Layout| region_sizes(W.0, W.1, T, layout);
+        for (x, width) in [(0., 180.), (300., 300.), (2000., 480.)] {
+            layout.drag(Splitter::Sidebar, (x, 0.), W);
+            assert_eq!(at(layout).sidebar, width);
+        }
+        for (x, width) in [(1400., 240.), (1040., 400.), (0., 560.)] {
+            layout.drag(Splitter::Inspector, (x, 0.), W);
+            assert_eq!(at(layout).inspector, width);
+        }
+        // 120 px to 60 % of the 900 px window.
+        for (y, height) in [(890., 120.), (600., 300.), (0., 540.)] {
+            layout.drag(Splitter::Output, (0., y), W);
+            assert_eq!(at(layout).output, height);
+        }
+        // A dragged pane keeps its limit when the window gets shorter.
+        assert_eq!(region_sizes(1440., 620., T, layout).output, 372.);
+        for splitter in [Splitter::Sidebar, Splitter::Inspector, Splitter::Output] {
+            layout.reset(splitter);
+        }
+        assert_eq!(layout, Layout::default());
+    }
+
+    /// A collapsed sidebar leaves no gap: the center takes its width (#351).
+    #[test]
+    fn a_collapsed_sidebar_gives_the_center_its_width() {
+        let mut layout = Layout::default();
+        layout.toggle_sidebar();
+        assert_eq!(layout.sidebar_menu_label(), "Show Sidebar");
+        let sizes = region_sizes(W.0, W.1, T, layout);
+        assert_eq!((sizes.sidebar, sizes.center_width), (0., 1128.));
+        layout.toggle_sidebar();
+        assert_eq!(layout, Layout::default());
+        assert_eq!(layout.sidebar_menu_label(), "Hide Sidebar");
+    }
+
+    /// The split is optional: one pane by default; the second opens on
+    /// Graph beside Scene and on Scene beside any other view (#351).
+    #[test]
+    fn the_split_opens_on_the_other_of_scene_and_graph_and_closes() {
+        let mut layout = Layout::default();
+        assert_eq!(layout.split, None);
+        assert_eq!(layout.split_menu_label(), "Split Right");
+        assert_eq!(region_sizes(W.0, W.1, T, layout).panes, (880., 0.));
+        layout.toggle_split(View::Scene);
+        assert_eq!(layout.split, Some(View::Graph));
+        assert_eq!(layout.split_menu_label(), "Close Split");
+        assert_eq!(region_sizes(W.0, W.1, T, layout).panes, (440., 440.));
+        layout.toggle_split(View::Scene);
+        assert_eq!(layout, Layout::default());
+        for first in [View::Packages, View::Graph, View::Runs, View::Recordings] {
+            let mut layout = Layout::default();
+            layout.toggle_split(first);
+            assert_eq!(layout.split, Some(View::Scene), "{first:?}");
+        }
+    }
+
+    /// One view shows in one pane only: selecting the other pane's view in
+    /// either pane swaps the two views (#351).
+    #[test]
+    fn selecting_the_other_panes_view_swaps_the_two() {
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        // In the second pane: a free view, then the first pane's view.
+        assert_eq!(layout.select_in_split(View::Scene, View::Runs), None);
+        assert_eq!(layout.split, Some(View::Runs));
+        assert_eq!(
+            layout.select_in_split(View::Scene, View::Scene),
+            Some(View::Runs)
+        );
+        assert_eq!(layout.split, Some(View::Scene));
+        // In the first pane: the published view moved to the second's.
+        assert!(layout.follow_first(View::Runs, View::Scene));
+        assert_eq!(layout.split, Some(View::Runs));
+        assert!(!layout.follow_first(View::Scene, View::Graph));
+        assert_eq!(layout.split, Some(View::Runs));
+        // One pane: nothing to select or swap.
+        let mut one = Layout::default();
+        assert_eq!(one.select_in_split(View::Scene, View::Scene), None);
+        assert!(!one.follow_first(View::Scene, View::Graph));
+        assert_eq!(one, Layout::default());
+    }
+
+    /// Each pane is at least 320 px; a double-click sets 50/50 (#351).
+    #[test]
+    fn each_pane_keeps_320_and_a_reset_sets_half() {
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        for (x, first) in [(0., 320.), (600., 352.), (1440., 560.)] {
+            layout.drag(Splitter::Panes, (x, 0.), W);
+            let sizes = region_sizes(W.0, W.1, T, layout);
+            assert_eq!(sizes.panes, (first, 880. - first), "x {x}");
+        }
+        layout.reset(Splitter::Panes);
+        assert_eq!(layout.split_ratio, 0.5);
+        // A center too narrow for two minimums splits in half, never panics.
+        assert_eq!(pane_widths(500., 0.9), (250., 250.));
+        assert_eq!(pane_widths(0., 0.), (0., 0.));
     }
 
     /// The v2 open sizes (#144, spec #142): header 40, launch bar 44,
@@ -1887,7 +1993,7 @@ mod run_record_document {
 // Each test owns a directory under the system temporary directory named with
 // the process id, in the pattern of the history and lifecycle tests (#85).
 mod settings_store {
-    use rosm_workbench::layout::Layout;
+    use rosm_workbench::layout::{Layout, Splitter};
     use rosm_workbench::settings::{
         PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
     };
@@ -1917,6 +2023,34 @@ mod settings_store {
         let mut layout = Layout::default();
         layout.toggle_inspector();
         layout
+    }
+
+    /// Sizes, collapsed states, the split, its view and its ratio come back
+    /// when the workspace opens again; a file of an older build, without
+    /// those fields, reads as the drawn sizes and one pane (#351).
+    #[test]
+    fn a_dragged_and_split_layout_reads_back_and_an_old_file_reads_the_defaults() {
+        let dir = TempDir::new("split");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let mut layout = Layout::default();
+        layout.toggle_sidebar();
+        layout.toggle_split(rosm_workbench::state::View::Packages);
+        layout.drag(Splitter::Inspector, (1000., 0.), (1440., 900.));
+        layout.drag(Splitter::Output, (0., 600.), (1440., 900.));
+        layout.drag(Splitter::Panes, (700., 0.), (1440., 900.));
+        store.write_layout(&root, layout).unwrap();
+        assert_eq!(store.read_layout(&root), Ok(layout));
+
+        fs::write(
+            store.path(),
+            format!(
+                r#"{{"version":{SETTINGS_VERSION},"workspaces":{{"{}":{{"inspector_collapsed":true}}}}}}"#,
+                root.display()
+            ),
+        )
+        .unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
     }
 
     #[test]

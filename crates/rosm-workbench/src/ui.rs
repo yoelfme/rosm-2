@@ -6,7 +6,9 @@ use crate::console::{
     TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, cell_rgb,
     console_message, encode_key, selection_status,
 };
-use crate::layout::{Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes};
+use crate::layout::{
+    Layout, OutputTab, Splitter, Thresholds, inline_diagnostics, letterbox, region_sizes,
+};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{
     PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
@@ -50,6 +52,8 @@ actions!(
         ShowCapabilities,
         ToggleInspector,
         ToggleRunOutput,
+        ToggleSidebar,
+        ToggleSplit,
         OpenWorkspace,
         ShowShortcuts,
         ShowAbout
@@ -101,7 +105,7 @@ fn count(n: usize, noun: &str) -> String {
         format!("{n} {noun}s")
     }
 }
-const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run (a started run)\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
+const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run (a started run)\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-0  Show or hide the sidebar\nCmd-\\  Split right or close the split\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
 /// The command the one Start control sends (#146).
 fn start_command(operation: StartOperation) -> Command {
@@ -122,6 +126,10 @@ enum Action {
     ConfirmLaunch,
     Pick(Picker),
     View(View),
+    /// Select a view in the second pane of the split view (#351).
+    SplitView(View),
+    /// The close button of the second pane: one pane again (#351).
+    CloseSplit,
     Topic(Value),
     Entity(u64),
     FocusCamera,
@@ -247,6 +255,12 @@ struct Workbench {
     painted: Rc<Cell<Bounds<Pixels>>>,
     viewport_size: (u32, u32),
     drag: Option<Point<Pixels>>,
+    /// The splitter the user drags (#351). While it is set, the pointer
+    /// moves the splitter and never the camera.
+    splitter: Option<Splitter>,
+    /// The second pane of the split view has focus: the last click was in
+    /// it. Close split keeps its view, and the inspector follows it.
+    split_focused: bool,
     /// The run output list (#153): virtualized, following the newest line
     /// until the user scrolls up. `log_rows` are the lines it shows, rebuilt
     /// when `log_rows_key` changes.
@@ -366,6 +380,7 @@ impl Workbench {
                                 view.marked.clear();
                                 view.value_field.set_content(String::new());
                             }
+                            let old_view = view.state.view;
                             view.state = next;
                             view.follow_console_state();
                             let root = view
@@ -384,6 +399,8 @@ impl Workbench {
                             if root_changed {
                                 view.workspace_root = root;
                                 view.load_layout(cx);
+                            } else if view.layout.follow_first(old_view, view.state.view) {
+                                view.save_layout(cx);
                             }
                             if root_changed || identity != view.program_identity {
                                 view.program_identity = identity;
@@ -393,7 +410,7 @@ impl Workbench {
                             view.follow_selection();
                         }
                         if view.state.frame.is_some() {
-                            if view.state.view == View::Scene {
+                            if view.scene_shown() {
                                 let bounds = view.viewport_bounds.get();
                                 let size = (
                                     f32::from(bounds.size.width).round().clamp(0., 1920.) as u32,
@@ -447,6 +464,8 @@ impl Workbench {
             painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
             drag: None,
+            splitter: None,
+            split_focused: false,
             log_list: ListState::new(0, ListAlignment::Bottom, px(200.)),
             log_rows: Rc::new(Vec::new()),
             log_rows_key: Default::default(),
@@ -740,6 +759,13 @@ impl Workbench {
                 }
             }
         }
+        // One view shows in one pane only: a remembered split on the first
+        // pane's view opens on the other one (#351).
+        if self.layout.split == Some(self.state.view) {
+            self.layout.split = None;
+            self.layout.toggle_split(self.state.view);
+        }
+        self.controller.send(Command::Split(self.layout.split));
         cx.set_menus(menus(self.layout));
     }
     /// Load the arguments text of the selected program into the field when
@@ -956,6 +982,34 @@ impl Workbench {
     /// View items read Show or Hide for the new state.
     fn toggle_region(&mut self, toggle: fn(&mut Layout), cx: &mut Context<Self>) {
         toggle(&mut self.layout);
+        self.save_layout(cx);
+    }
+    /// Open the split view, or close it (#351). Closing keeps the view of
+    /// the pane that has focus.
+    fn toggle_split(&mut self, cx: &mut Context<Self>) {
+        if let Some(second) = self.layout.split.filter(|_| self.split_focused) {
+            self.controller.send(Command::View(second));
+        }
+        self.layout.toggle_split(self.state.view);
+        self.split_focused = false;
+        self.save_layout(cx);
+    }
+    /// Whether a pane shows Scene: the first pane or the split (#351).
+    fn scene_shown(&self) -> bool {
+        self.state.view == View::Scene || self.layout.split == Some(View::Scene)
+    }
+    /// The view of the pane that has focus. The inspector follows it.
+    fn focused_view(&self) -> View {
+        match self.layout.split {
+            Some(view) if self.split_focused => view,
+            _ => self.state.view,
+        }
+    }
+    /// Apply a layout change: write it for the open workspace (a write fault
+    /// becomes the inline diagnostic and the change stays), tell the backend
+    /// whether the split shows Scene, and set the menus again so the View
+    /// items read the new state.
+    fn save_layout(&mut self, cx: &mut Context<Self>) {
         if let Some(root) = &self.workspace_root {
             self.settings_diagnostic = self
                 .settings
@@ -965,6 +1019,7 @@ impl Workbench {
                 .err()
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
+        self.controller.send(Command::Split(self.layout.split));
         cx.set_menus(menus(self.layout));
         cx.notify();
     }
@@ -1373,6 +1428,17 @@ impl Workbench {
                 self.controller.send(command)
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
+            Action::SplitView(view) => {
+                if let Some(first) = self.layout.select_in_split(self.state.view, view) {
+                    self.controller.send(Command::View(first));
+                }
+                self.save_layout(cx);
+            }
+            Action::CloseSplit => {
+                self.layout.split = None;
+                self.split_focused = false;
+                self.save_layout(cx);
+            }
             Action::CloseModal => {
                 let opener = self.modal.close();
                 self.return_focus(opener, window, cx);
@@ -1603,6 +1669,7 @@ impl Workbench {
         let id = id.into();
         let label = label.into();
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
+            || matches!(&action, Action::SplitView(view) if Some(*view) == self.layout.split)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
         // Stop owned run is the one live action while a run is active (#146).
         // Reset world in the reset confirmation is raised too (#147).
@@ -1621,7 +1688,7 @@ impl Workbench {
         // editor` is underlined text, and every other control is a 28 px
         // outlined button (#144).
         let styled = match &action {
-            Action::View(_) | Action::OutputTab(_) => base
+            Action::View(_) | Action::SplitView(_) | Action::OutputTab(_) => base
                 .h_full()
                 .px(px(PANEL_PADDING_X))
                 .border_1()
@@ -2493,6 +2560,11 @@ impl Workbench {
                 }),
             )
             .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, _| {
+                // A splitter drag that crosses the viewport never orbits (#351).
+                if view.splitter.is_some() {
+                    view.drag = None;
+                    return;
+                }
                 if event.pressed_button == Some(MouseButton::Left) {
                     if let Some(previous) = view.drag {
                         let delta = event.position - previous;
@@ -2761,16 +2833,60 @@ impl Workbench {
             )
             .into_any_element()
     }
+    /// The 4 px hit area of one splitter (#351), `at` px from the region
+    /// edge it follows: the left of the row for the sidebar and the panes,
+    /// the right for the inspector, the top of the bottom pane for it. A
+    /// press starts a drag and never reaches the region under it; a
+    /// double-click sets the drawn size.
+    fn splitter(&self, splitter: Splitter, at: f32, cx: &mut Context<Self>) -> AnyElement {
+        let half = px(2.);
+        let el = div()
+            .id(match splitter {
+                Splitter::Sidebar => "splitter-sidebar",
+                Splitter::Inspector => "splitter-inspector",
+                Splitter::Output => "splitter-output",
+                Splitter::Panes => "splitter-panes",
+            })
+            .absolute();
+        match splitter {
+            Splitter::Sidebar | Splitter::Panes => el.top_0().bottom_0().left(px(at) - half),
+            Splitter::Inspector => el.top_0().bottom_0().right(px(at) - half),
+            Splitter::Output => el.left_0().right_0().top(px(at) - half),
+        }
+        .map(|el| match splitter {
+            Splitter::Output => el.h(half * 2.).cursor(CursorStyle::ResizeUpDown),
+            _ => el.w(half * 2.).cursor(CursorStyle::ResizeLeftRight),
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                if event.click_count == 2 {
+                    view.splitter = None;
+                    view.layout.reset(splitter);
+                    view.save_layout(cx);
+                } else {
+                    view.splitter = Some(splitter);
+                }
+                cx.stop_propagation();
+            }),
+        )
+        .into_any_element()
+    }
     /// The active center view (#151). Only the active view is built, so a
     /// view that is not shown does no work and registers no controls.
-    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_main(
+        &mut self,
+        view: View,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let content = div()
             .flex()
             .flex_col()
             .gap(px(tokens::SECTION_GAP))
             .py(px(VIEW_PADDING[0]))
             .px(px(VIEW_PADDING[1]));
-        match self.state.view {
+        match view {
             View::Scene => self.render_scene(cx),
             View::Packages => self.render_packages(content, cx),
             View::Graph => {
@@ -3597,7 +3713,7 @@ impl Workbench {
                     )),
             );
         inspector = self.render_failures(inspector, cx);
-        if self.state.view == View::Scene {
+        if self.focused_view() == View::Scene {
             let entity_id = self.selected_entity;
             let entity = self
                 .state
@@ -3665,7 +3781,7 @@ impl Workbench {
         }
         // A sidebar row selects a node or topic from any view but Scene
         // (#148); the inspector draws the view model state builds (#149).
-        if self.state.view != View::Scene {
+        if self.focused_view() != View::Scene {
             let selected = self.state.selected();
             let model = match &selected {
                 GraphSelection::Topic(name) => self
@@ -3814,7 +3930,7 @@ impl Workbench {
     }
     /// The subject kind at the right of the inspector heading (#149).
     fn inspector_kind(&self) -> &'static str {
-        match self.state.view {
+        match self.focused_view() {
             View::Scene if self.selected_entity.is_some() => "entity",
             View::Scene => "",
             _ => match self.state.selected() {
@@ -4835,7 +4951,7 @@ impl Render for Workbench {
         self.launch_dialogs(window, cx);
         // GPUI retains images in its atlas independently of Arc ownership.
         // Release the previous frame explicitly before importing its replacement.
-        let frame = if self.state.view == View::Scene {
+        let frame = if self.scene_shown() {
             self.state.frame.as_ref()
         } else {
             None
@@ -4965,17 +5081,70 @@ impl Render for Workbench {
             ));
         }
         // A collapsed inspector has no header, so its Show button sits at the
-        // end of the tab row. The inspector header holds the Hide button.
-        if self.layout.inspector_collapsed {
-            tabs = tabs.child(div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
+        // end of the last tab row. The inspector header holds the Hide button.
+        let mut show_inspector = self.layout.inspector_collapsed.then(|| {
+            div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
                 "toggle-inspector",
                 self.layout.inspector_button_label(),
                 Action::ToggleInspector,
                 true,
                 cx,
-            )));
+            ))
+        });
+        let split = self.layout.split;
+        if split.is_none() {
+            tabs = tabs.children(show_inspector.take());
         }
-        let main = self.render_main(window, cx);
+        let main = self.render_main(self.state.view, window, cx);
+        // The second pane of the split view (#351): its own view strip with a
+        // close button, then its view.
+        let second = split.map(|split| {
+            let mut strip = div()
+                .h(px(sizes.view_strip))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .border_b_1()
+                .border_color(rgb(LINE));
+            for view in View::ALL {
+                strip = strip.child(self.button(
+                    ("split-tab", view as usize),
+                    view.label(),
+                    Action::SplitView(view),
+                    true,
+                    cx,
+                ));
+            }
+            strip = strip
+                .child(div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
+                    "close-split",
+                    "Close split",
+                    Action::CloseSplit,
+                    true,
+                    cx,
+                )))
+                .children(show_inspector.take());
+            // Until a swap reaches the published state, the first pane shows
+            // this view; one view is built in one pane only.
+            let body = (split != self.state.view).then(|| self.render_main(split, window, cx));
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .border_l_1()
+                .border_color(rgb(LINE))
+                .capture_any_mouse_down(cx.listener(|view, _, _, _| view.split_focused = true))
+                .child(strip)
+                .child(
+                    div()
+                        .id("split-scroll")
+                        .relative()
+                        .overflow_y_scroll()
+                        .flex_1()
+                        .children(body),
+                )
+        });
         let feedback_probe = self.controller.presentation_probe();
         let feedback_request = self.view_feedback_request;
         let painted_view = self.state.view;
@@ -4997,7 +5166,8 @@ impl Render for Workbench {
         .top_0()
         .left_0()
         .size_full();
-        let sidebar = self.render_sidebar(sizes.sidebar, cx);
+        let sidebar =
+            (!self.layout.sidebar_collapsed).then(|| self.render_sidebar(sizes.sidebar, cx));
         // A collapsed inspector is not built, so it paints nothing and leaves
         // the accessibility tree and the Tab order without new bookkeeping.
         let inspector =
@@ -5049,6 +5219,33 @@ impl Render for Workbench {
             }))
             .track_focus(&self.focus)
             .key_context("Workbench")
+            // A splitter drag follows the pointer over every region (#351).
+            .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, window, cx| {
+                let Some(splitter) = view.splitter else {
+                    return;
+                };
+                if event.pressed_button != Some(MouseButton::Left) {
+                    // The button came up outside the window.
+                    view.splitter = None;
+                    view.save_layout(cx);
+                    return;
+                }
+                let window_size = window.viewport_size();
+                view.layout.drag(
+                    splitter,
+                    (f32::from(event.position.x), f32::from(event.position.y)),
+                    (f32::from(window_size.width), f32::from(window_size.height)),
+                );
+                cx.notify();
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    if view.splitter.take().is_some() {
+                        view.save_layout(cx);
+                    }
+                }),
+            )
             .relative()
             .size_full()
             .bg(rgb(GROUND))
@@ -5219,16 +5416,23 @@ impl Render for Workbench {
             ))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(sidebar)
+                    .children(sidebar)
                     .child(
                         div()
-                            .flex_1()
+                            .map(|el| match split {
+                                Some(_) => el.w(px(sizes.panes.0)).flex_shrink_0(),
+                                None => el.flex_1(),
+                            })
                             .min_w_0()
                             .flex()
                             .flex_col()
+                            .capture_any_mouse_down(
+                                cx.listener(|view, _, _, _| view.split_focused = false),
+                            )
                             .child(tabs)
                             .child(
                                 div()
@@ -5240,6 +5444,7 @@ impl Render for Workbench {
                                     .child(feedback_paint),
                             ),
                     )
+                    .children(second)
                     .when_some(inspector, |el, inspector| {
                         el.child(
                             div()
@@ -5251,10 +5456,22 @@ impl Render for Workbench {
                                 .overflow_y_scroll()
                                 .child(inspector),
                         )
+                    })
+                    // The splitters are the last children, so they take the
+                    // pointer before the regions under them (#351).
+                    .when(!self.layout.sidebar_collapsed, |el| {
+                        el.child(self.splitter(Splitter::Sidebar, sizes.sidebar, cx))
+                    })
+                    .when(split.is_some(), |el| {
+                        el.child(self.splitter(Splitter::Panes, sizes.sidebar + sizes.panes.0, cx))
+                    })
+                    .when(!self.layout.inspector_collapsed, |el| {
+                        el.child(self.splitter(Splitter::Inspector, sizes.inspector, cx))
                     }),
             )
             .child(
                 div()
+                    .relative()
                     .h(px(sizes.output))
                     .flex_shrink_0()
                     .flex()
@@ -5286,7 +5503,10 @@ impl Render for Workbench {
                     )
                     // A collapsed run output keeps its header and drops the
                     // body, so the body leaves the accessibility tree.
-                    .when(!output_collapsed, |el| el.child(output_body)),
+                    .when(!output_collapsed, |el| {
+                        el.child(output_body)
+                            .child(self.splitter(Splitter::Output, 0., cx))
+                    }),
             )
             .children(modal)
     }
@@ -5785,8 +6005,11 @@ fn menus(layout: Layout) -> Vec<Menu> {
         Menu {
             name: "View".into(),
             items: vec![
+                MenuItem::action(layout.sidebar_menu_label(), ToggleSidebar),
                 MenuItem::action(layout.inspector_menu_label(), ToggleInspector),
                 MenuItem::action(layout.run_output_menu_label(), ToggleRunOutput),
+                MenuItem::separator(),
+                MenuItem::action(layout.split_menu_label(), ToggleSplit),
             ],
         },
         Menu {
@@ -5921,6 +6144,8 @@ pub fn run(startup: Startup) {
             KeyBinding::new("cmd-shift-c", ShowCapabilities, None),
             KeyBinding::new("cmd-alt-i", ToggleInspector, None),
             KeyBinding::new("cmd-alt-o", ToggleRunOutput, None),
+            KeyBinding::new("cmd-0", ToggleSidebar, None),
+            KeyBinding::new("cmd-\\", ToggleSplit, None),
             // Bound, so the File menu shows it; a focused text field or
             // terminal keeps Cmd-O as before (bindings match before key
             // listeners).
@@ -5998,6 +6223,14 @@ pub fn run(startup: Startup) {
             let _ = workbench.update(cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_run_output, cx)
             });
+        });
+        cx.on_action(move |_: &ToggleSidebar, cx| {
+            let _ = workbench.update(cx, |view, _, cx| {
+                view.toggle_region(Layout::toggle_sidebar, cx)
+            });
+        });
+        cx.on_action(move |_: &ToggleSplit, cx| {
+            let _ = workbench.update(cx, |view, _, cx| view.toggle_split(cx));
         });
         cx.on_action(move |_: &OpenWorkspace, cx| {
             let _ = workbench.update(cx, |view, window, cx| {

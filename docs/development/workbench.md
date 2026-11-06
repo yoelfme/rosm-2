@@ -23,8 +23,8 @@ Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts th
 selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
 simulation is open and not started; Close simulation in the Simulation group closes it, started or not. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
-The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
-run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
+The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector, Cmd-Option-O toggles the
+run output, Cmd-0 toggles the sidebar and Cmd-\ opens or closes the split view (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
 activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
@@ -1052,6 +1052,31 @@ fault itself stays in the `bridge-banner` line as `Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
+
+The left sidebar collapses too (#351): Cmd-0 and the View menu item "Hide
+Sidebar" or "Show Sidebar" toggle it, and a collapsed sidebar leaves no gap.
+Three splitters resize the regions: the right edge of the sidebar (180 to
+480 px), the left edge of the inspector (240 to 560 px) and the top edge of
+the bottom pane (120 px to 60 % of the window height). Each one is a 4 px hit
+area with a resize cursor. A press on a splitter never reaches the view under
+it, so a drag across the Scene never moves the camera. A double-click sets the
+drawn size again.
+
+The split view is optional (#351). The default is one pane. Cmd-\ and the View
+menu item "Split Right" open a second pane to the right of the first, with its
+own view strip; it opens on Graph when the first pane shows Scene and on Scene
+in all other cases. Cmd-\ again, "Close Split" or the strip's "Close split"
+button go back to one pane. Cmd-\ and the menu keep the view of the pane that
+has focus (the pane of the last click); the button keeps the first pane. One
+view shows in one pane only: selecting the other pane's view swaps the two
+views, also when the backend selects the view of the first pane (Graph for a
+new workspace, Scene for a new simulation). A splitter between the panes keeps
+each at least 320 px wide, and a double-click sets 50/50. The inspector follows
+the pane that has focus, and the scene renders while either pane shows Scene.
+
+`Layout` keeps each size, each collapsed state, the second pane's view and the
+ratio for each workspace. The first pane's view is the published view, which
+the backend sets when a workspace or a simulation opens.
 
 The Scene viewport fills the center view under its tab strip, so it takes the
 freed width and height, and the banner and bridge status rows above the tabs
