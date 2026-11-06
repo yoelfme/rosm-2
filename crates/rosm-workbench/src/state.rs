@@ -5485,6 +5485,11 @@ impl Camera {
         }
         .clamped()
     }
+    /// Looking straight down, as Top-down leaves it, until an orbit lowers
+    /// the pitch (#350).
+    pub fn is_top_down(self) -> bool {
+        self.pitch >= self.top_down().pitch - 1e-9
+    }
     /// The command that turns the scene worker's camera to this direction.
     pub fn look(self) -> rosm_scene::CameraCommand {
         rosm_scene::CameraCommand::Look {
@@ -5650,6 +5655,19 @@ const SECOND_NS: u64 = 1_000_000_000;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_down_holds_until_an_orbit_lowers_the_pitch() {
+        let camera = Camera::default();
+        assert!(!camera.is_top_down());
+        let top = camera.top_down();
+        assert!(top.is_top_down());
+        assert!(
+            top.orbit(40., 0.).is_top_down(),
+            "a turn keeps looking down"
+        );
+        assert!(!top.orbit(0., -20.).is_top_down());
+    }
 
     /// Stop and reopen with the same program selected fills the empty field
     /// again: the fill is decided once per open simulation (audit 6).

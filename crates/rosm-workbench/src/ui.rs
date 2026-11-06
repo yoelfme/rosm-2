@@ -143,6 +143,8 @@ enum Action {
     ToggleSceneDiagnostics,
     /// Open or close the Scene's Overlays menu (#354).
     OverlaysMenu,
+    /// Open or close the camera toolbar's More menu in a narrow pane (#350).
+    CameraMenu,
     /// Turn one Scene overlay on or off (#354).
     ToggleOverlay(SceneOverlay),
     ToggleEntityDetails,
@@ -296,6 +298,8 @@ struct Workbench {
     program_menu: bool,
     /// The Scene's Overlays menu is open (#354).
     overlays_menu: bool,
+    /// The camera toolbar's More menu is open (#350).
+    camera_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
     /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
@@ -379,6 +383,10 @@ struct TerminalHost {
     closed: bool,
     _wake: Task<()>,
 }
+/// A Scene pane narrower than this puts Top-down, Follow, Select robot and
+/// Reset camera in the More menu, so the camera toolbar keeps one row (#350).
+const CAMERA_TOOLBAR_COMPACT_BELOW: f32 = 860.;
+
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
         let startup_prefill = !startup.arguments.is_empty();
@@ -503,6 +511,7 @@ impl Workbench {
             journal_menu: false,
             program_menu: false,
             overlays_menu: false,
+            camera_menu: false,
             graph_scope: views::Scope::AroundSelection,
             graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
@@ -1607,6 +1616,10 @@ impl Workbench {
         )
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        // A choice in the More menu, or any other action, closes it.
+        if !matches!(action, Action::CameraMenu) {
+            self.camera_menu = false;
+        }
         match action {
             Action::Link(action) => self.invoke(*action, window, cx),
             Action::Send(Command::Camera(command)) => self.send_camera(command, cx),
@@ -1621,6 +1634,7 @@ impl Workbench {
                 self.scene_diagnostics_shown = !self.scene_diagnostics_shown
             }
             Action::OverlaysMenu => self.overlays_menu = !self.overlays_menu,
+            Action::CameraMenu => self.camera_menu = !self.camera_menu,
             Action::ToggleOverlay(overlay) => {
                 let on = &mut self.layout.scene_overlays[overlay as usize];
                 *on = !*on;
@@ -1882,7 +1896,8 @@ impl Workbench {
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::SplitView(view) if Some(*view) == self.layout.split)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab)
-            || matches!(&action, Action::CameraMode(mode) if *mode == self.camera_mode);
+            || matches!(&action, Action::CameraMode(mode) if *mode == self.camera_mode)
+            || self.top_down_active(&action);
         // Stop owned run is the one live action while a run is active (#146).
         // Reset world in the reset confirmation is raised too (#147).
         let emphasized = matches!(&action, Action::Send(Command::Stop))
@@ -1947,7 +1962,14 @@ impl Workbench {
                 } else {
                     theme().panel
                 }))
-                .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM)),
+                .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM))
+                // A selected camera mode reads apart from hover: the
+                // selection fill, a secondary text border and weight 600 (#350).
+                .when(active, |el| {
+                    el.bg(rgb(tokens::color("selection-fill")))
+                        .border_color(rgb(theme().text_secondary))
+                        .font_weight(FontWeight::SEMIBOLD)
+                }),
         };
         self.control(
             id,
@@ -2060,7 +2082,7 @@ impl Workbench {
                 .as_str()
                 .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
             Action::CameraMode(mode) => *mode == self.camera_mode,
-            _ => false,
+            action => self.top_down_active(action),
         };
         styled
             .when(enabled, |el| {
@@ -2954,7 +2976,7 @@ impl Workbench {
     /// the HUD over it, or the empty state when no simulation is open. It
     /// fills the center view the layout leaves, so banner rows above the tabs
     /// shrink it and never push the HUD's actions off screen (#252).
-    fn render_scene(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_scene(&mut self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let hud = match self.state.scene_view(self.selected_entity) {
             SceneView::Empty { message, action } => {
                 return div()
@@ -3023,47 +3045,27 @@ impl Workbench {
             top = top.child(self.frame_chip(chip, GENERATION_TOOLTIP.into(), cx));
         }
         // The camera toolbar (#352) on an opaque backing, so it keeps its
-        // contrast on a light world (#260). A narrow pane wraps it to a
-        // second row, never cuts a button (#349).
+        // contrast on a light world (#260). It is one row: a narrow pane
+        // moves all but Orbit and Pan into More (#350).
+        let compact = width < CAMERA_TOOLBAR_COMPACT_BELOW;
         let mut actions = div()
             .flex()
-            .flex_wrap()
-            .justify_end()
-            .min_w_0()
+            .flex_shrink_0()
+            .ml_auto()
             .items_center()
             .gap_2()
             .px_1()
             .rounded(px(tokens::RADIUS_CONTROL))
             .bg(rgb(theme().deep));
         let live = self.state.frame.is_some();
-        for action in CameraAction::ALL {
-            let id = SharedString::from(format!("camera-{action:?}"));
-            let label = self.state.camera_label(action);
-            // Select robot with nothing to select says why (#355).
-            if let Some(reason) = self.state.camera_unavailable(action, self.selected_entity) {
-                actions = actions.child(self.unavailable("camera-SelectRobot", label, reason, cx));
-                continue;
-            }
-            if action.is_mode() {
-                actions =
-                    actions.child(self.button(id, label, Action::CameraMode(action), live, cx));
-                continue;
-            }
-            let command = self.state.camera_command(action, self.selected_entity);
-            let enabled = command.is_some() && live;
-            actions = actions.child(self.button(
-                id,
-                label,
-                // Select robot also selects the entity it focuses.
-                match command {
-                    Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
-                    command => Action::Send(Command::Camera(
-                        command.unwrap_or(CameraCommand::ResetCamera),
-                    )),
-                },
-                enabled,
-                cx,
-            ));
+        for action in CameraAction::ALL
+            .into_iter()
+            .filter(|a| !compact || a.is_mode())
+        {
+            actions = actions.child(self.camera_button(action, live, cx));
+        }
+        if compact {
+            actions = actions.child(self.camera_more(live, cx));
         }
         actions = actions.child(self.overlays_control(cx));
         // The gizmo, the chips and the hint get the toolbar's opaque
@@ -3158,19 +3160,102 @@ impl Workbench {
                     .gap_2()
                     .child(gizmo)
                     .children(hint)
+                    // The chips and the toolbar share a row; a narrow pane
+                    // puts the toolbar on its own row under the chips (#350).
                     .child(
                         div()
                             .w_full()
                             .flex()
+                            .flex_wrap()
                             .justify_between()
-                            .items_center()
-                            .gap_3()
+                            .items_end()
+                            .gap_2()
                             .child(status)
                             .child(actions),
                     )
                     .children(rosout),
             )
             .into_any_element()
+    }
+    /// One camera toolbar button (#352): Orbit and Pan select a drag mode,
+    /// the others send their camera command.
+    fn camera_button(
+        &self,
+        action: CameraAction,
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = SharedString::from(format!("camera-{action:?}"));
+        let label = self.state.camera_label(action);
+        // Select robot with nothing to select says why (#355).
+        if let Some(reason) = self.state.camera_unavailable(action, self.selected_entity) {
+            return self.unavailable("camera-SelectRobot", label, reason, cx);
+        }
+        if action.is_mode() {
+            return self.button(id, label, Action::CameraMode(action), live, cx);
+        }
+        let command = self.state.camera_command(action, self.selected_entity);
+        let enabled = command.is_some() && live;
+        self.button(
+            id,
+            label,
+            // Select robot also selects the entity it focuses.
+            match command {
+                Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
+                command => Action::Send(Command::Camera(
+                    command.unwrap_or(CameraCommand::ResetCamera),
+                )),
+            },
+            enabled,
+            cx,
+        )
+    }
+    /// The More button of a narrow pane's camera toolbar and its menu
+    /// (#350): Top-down, Follow, Select robot and Reset camera, one per row.
+    fn camera_more(&self, live: bool, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.camera_menu.then(|| {
+            let rows = CameraAction::ALL
+                .into_iter()
+                .filter(|action| !action.is_mode())
+                .map(|action| self.camera_button(action, live, cx))
+                .collect::<Vec<_>>();
+            deferred(
+                div()
+                    .absolute()
+                    // It takes every click, so nothing under a row acts (#279).
+                    .occlude()
+                    // A press outside closes it and does nothing more (#349).
+                    .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                        view.camera_menu = false;
+                        cx.notify();
+                        cx.stop_propagation();
+                    }))
+                    .bottom(px(tokens::BUTTON_HEIGHT + 4.))
+                    .right_0()
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .bg(rgb(theme().panel))
+                    .border_1()
+                    .border_color(rgb(theme().line))
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .children(rows),
+            )
+            .with_priority(1)
+        });
+        div()
+            .relative()
+            .child(self.button("camera-more", "More", Action::CameraMenu, true, cx))
+            .children(menu)
+            .into_any_element()
+    }
+    /// Top-down, and the gizmo's centre, read as selected while the camera
+    /// looks straight down (#350).
+    fn top_down_active(&self, action: &Action) -> bool {
+        matches!(action, Action::Send(Command::Camera(CameraCommand::Look { pitch, .. }))
+            if *pitch >= self.state.camera.top_down().pitch - 1e-9)
+            && self.state.camera.is_top_down()
     }
     /// The camera toolbar's Overlays button and its menu (#354): one row
     /// per overlay with a check while on, or muted with the reason it is
@@ -3482,6 +3567,7 @@ impl Workbench {
     fn render_main(
         &mut self,
         view: View,
+        width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -3492,7 +3578,7 @@ impl Workbench {
             .py(px(VIEW_PADDING[0]))
             .px(px(VIEW_PADDING[1]));
         match view {
-            View::Scene => self.render_scene(cx),
+            View::Scene => self.render_scene(width, cx),
             View::Packages => self.render_packages(content, cx),
             View::Graph => {
                 let frame = self.graph_frame();
@@ -5791,7 +5877,7 @@ impl Render for Workbench {
         if split.is_none() {
             tabs = tabs.children(show_inspector.take());
         }
-        let main = self.render_main(self.state.view, window, cx);
+        let main = self.render_main(self.state.view, sizes.panes.0, window, cx);
         // The second pane of the split view (#351): its own view strip with a
         // close button, then its view.
         let second = split.map(|split| {
@@ -5830,7 +5916,8 @@ impl Render for Workbench {
                 .children(show_inspector.take());
             // Until a swap reaches the published state, the first pane shows
             // this view; one view is built in one pane only.
-            let body = (split != self.state.view).then(|| self.render_main(split, window, cx));
+            let body = (split != self.state.view)
+                .then(|| self.render_main(split, sizes.panes.1, window, cx));
             div()
                 .flex_1()
                 .min_w_0()
@@ -6020,11 +6107,15 @@ impl Render for Workbench {
                     cx.notify();
                     cx.stop_propagation();
                 } else if event.keystroke.key == "escape"
-                    && (view.journal_menu || view.program_menu || view.overlays_menu)
+                    && (view.journal_menu
+                        || view.program_menu
+                        || view.overlays_menu
+                        || view.camera_menu)
                 {
                     // Escape closes an open popover and leaves the selection (#173).
                     view.journal_menu = false;
                     view.overlays_menu = false;
+                    view.camera_menu = false;
                     if view.program_menu {
                         // Closing removes the arguments field, a write moment (#91).
                         view.flush_arguments();
