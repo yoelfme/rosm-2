@@ -79,7 +79,11 @@ const PATH_NS: u64 = 30_000_000_000;
 const AXIS: f64 = 0.2;
 /// Caps that keep one overlay request under the 64 KiB channel.
 const SCAN_POINTS: usize = 1000;
-const PATH_POINTS: usize = 500;
+const PATH_POINTS: usize = 250;
+/// The `/odom` path's width on the ground and its lift above the grid, so
+/// it reads as a solid line in both themes (#350).
+const PATH_WIDTH: f64 = 0.04;
+const PATH_LIFT: f64 = 0.01;
 const FRAMES: usize = 64;
 
 fn pose(value: &Value) -> Option<Pose> {
@@ -148,6 +152,28 @@ fn received_ns() -> u64 {
 /// Keep a millimetre, so a request stays small.
 fn mm(v: f64) -> f64 {
     (v * 1000.).round() / 1000.
+}
+
+/// The path as a flat triangle strip `PATH_WIDTH` wide, lifted above the
+/// grid: a left and a right point per path point, facing up (#350).
+fn ribbon(path: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let mut strip = Vec::with_capacity(2 * path.len());
+    for (i, p) in path.iter().enumerate() {
+        let (a, b) = (path[i.saturating_sub(1)], path[(i + 1).min(path.len() - 1)]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = dx.hypot(dy);
+        let (nx, ny) = if length > 0. {
+            (
+                -dy / length * PATH_WIDTH / 2.,
+                dx / length * PATH_WIDTH / 2.,
+            )
+        } else {
+            (0., PATH_WIDTH / 2.)
+        };
+        let z = p[2] + PATH_LIFT;
+        strip.extend([[p[0] + nx, p[1] + ny, z], [p[0] - nx, p[1] - ny, z]]);
+    }
+    strip
 }
 
 /// Every `n`th item so at most `cap` stay.
@@ -354,7 +380,8 @@ impl WorkbenchState {
             }
         }
         let path: Vec<[f64; 3]> = if on(SceneOverlay::Odom) {
-            feed.path.iter().map(|(_, p)| *p).collect()
+            let points: Vec<[f64; 3]> = feed.path.iter().map(|(_, p)| *p).collect();
+            ribbon(&thin(&points, PATH_POINTS).collect::<Vec<_>>())
         } else {
             Vec::new()
         };
@@ -374,7 +401,7 @@ impl WorkbenchState {
         let [x, y, z] = axes;
         json!({
             "scan": layer(thin(&scan, SCAN_POINTS), "overlay-scan"),
-            "path": layer(thin(&path, PATH_POINTS), "overlay-path"),
+            "path": layer(path, "overlay-path"),
             "x": layer(x, "axis-x"),
             "y": layer(y, "axis-y"),
             "z": layer(z, "axis-z"),
@@ -489,9 +516,12 @@ mod tests {
             state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
                 "stamp_ns": second * 1_000_000_000, "pose": [second as f64, 0, 0, 0, 0, 0, 1]}));
         }
+        // A ribbon along X: a left and a right point per path point (#350).
         assert_eq!(
             state.overlay_geometry()["path"]["points"],
-            json!([10.0, 0.0, 0.0, 31.0, 0.0, 0.0])
+            json!([
+                10.0, 0.02, 0.01, 10.0, -0.02, 0.01, 31.0, 0.02, 0.01, 31.0, -0.02, 0.01
+            ])
         );
         // A quarter turn about Z, then a child 1 m along its parent's X.
         let half = std::f64::consts::FRAC_1_SQRT_2;

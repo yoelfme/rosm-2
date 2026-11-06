@@ -484,7 +484,7 @@ int run(int argc, char **argv) {
   gridVisual->SetMaterial(gridMaterial);
   gridVisual->SetLocalPosition(0, 0, .002);
   scene->RootVisual()->AddChild(gridVisual);
-  // The Scene overlays (#354): /scan points, the /odom path and each /tf
+  // The Scene overlays (#354): /scan points, the /odom path as a flat strip and each /tf
   // frame's axes as one marker each, in world coordinates and token colours
   // the window sends. Each is hidden while empty.
   struct Overlay {
@@ -494,7 +494,7 @@ int run(int argc, char **argv) {
   };
   std::map<std::string, Overlay> overlays;
   for (auto [name, type] : {std::pair{"scan", r::MarkerType::MT_POINTS},
-                            std::pair{"path", r::MarkerType::MT_LINE_STRIP},
+                            std::pair{"path", r::MarkerType::MT_TRIANGLE_STRIP},
                             std::pair{"x", r::MarkerType::MT_LINE_LIST},
                             std::pair{"y", r::MarkerType::MT_LINE_LIST},
                             std::pair{"z", r::MarkerType::MT_LINE_LIST}}) {
@@ -503,7 +503,8 @@ int run(int argc, char **argv) {
     overlay.marker->SetType(type);
     overlay.marker->SetSize(4);
     overlay.visual->AddGeometry(overlay.marker);
-    overlay.visual->SetMaterial(overlay.material);
+    // Shared, not cloned, so the colour each request sets is drawn (#350).
+    overlay.visual->SetMaterial(overlay.material, false);
     overlay.visual->SetVisible(false);
     scene->RootVisual()->AddChild(overlay.visual);
     overlays[name] = overlay;
@@ -824,7 +825,10 @@ int run(int argc, char **argv) {
           for (auto &[name, overlay] : overlays) {
             const auto &xyz = a[name]["points"], &rgb = a[name]["color"];
             m::Color color(real(rgb[0]), real(rgb[1]), real(rgb[2]));
-            overlay.material->SetDiffuse(color);
+            // Emissive only, so the light does not wash the token colour out (#350).
+            overlay.material->SetDiffuse(m::Color::Black);
+            overlay.material->SetAmbient(m::Color::Black);
+            overlay.material->SetSpecular(m::Color::Black);
             overlay.material->SetEmissive(color);
             overlay.marker->ClearPoints();
             for (Json::ArrayIndex i = 0; i < xyz.size(); i += 3)
