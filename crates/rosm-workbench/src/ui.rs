@@ -6282,12 +6282,22 @@ impl Workbench {
         }
         let rows = self.log_rows.clone();
         let nodes = self.ax_nodes.clone();
-        list(self.log_list.clone(), move |index, _, _| {
-            log_row(&rows[index], index, nodes.clone())
-        })
-        .flex_1()
-        .min_h_0()
-        .into_any_element()
+        // The rows clip a row padding under the tab strip, so a partly
+        // scrolled first row never reads as under the strip (#350).
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .pt(px(2. * tokens::LOG_ROW_PADDING[0]))
+            .child(
+                list(self.log_list.clone(), move |index, _, _| {
+                    log_row(&rows[index], index, nodes.clone())
+                })
+                .flex_1()
+                .min_h_0(),
+            )
+            .into_any_element()
     }
     /// The right side of the tab strip for the log tabs (#153): the run
     /// selector with its choices, the note on earlier runs and the Filter.
