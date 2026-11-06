@@ -494,4 +494,23 @@ mod tests {
         let x = state.overlay_geometry()["x"]["points"].clone();
         assert_eq!(x.as_array().unwrap().len(), 3 * 2 * 3);
     }
+
+    #[test]
+    fn a_full_overlay_request_stays_under_the_64_kib_channel() {
+        let mut state = WorkbenchState::default();
+        state.set_scene_overlays([true, true, true]);
+        for second in 0..600u64 {
+            state.apply_scene_feed(json!({"type": "nav_msgs/msg/Odometry", "frame": "odom",
+                "stamp_ns": second * 40_000_000, "pose": [-123.456, -123.456, -1.234, 0, 0, 0, 1]}));
+        }
+        let transforms: Vec<_> = (0..70)
+            .map(|i| json!({"parent": "odom", "child": format!("f{i}"), "pose": [-123.4, -123.4, 1, 0, 0, 0, 1]}))
+            .collect();
+        state.apply_scene_feed(json!({"type": "tf2_msgs/msg/TFMessage", "transforms": transforms}));
+        state.apply_scene_feed(json!({"type": "sensor_msgs/msg/LaserScan", "frame": "f0",
+            "angle_min": 0.0, "angle_increment": 0.001, "range_min": 0.1, "range_max": 10.0,
+            "ranges": vec![3.456; 4000]}));
+        let request = serde_json::to_string(&state.overlay_geometry()).unwrap();
+        assert!(request.len() < 56_000, "{} bytes", request.len());
+    }
 }
