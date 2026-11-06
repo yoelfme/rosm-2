@@ -176,7 +176,7 @@ fn empty(geometry: &Value) -> bool {
             .all(|layer| layer["points"].as_array().is_none_or(Vec::is_empty))
     })
 }
-/// The worker command that paints the grid and the sky of `palette`.
+/// The worker command that paints the grid, the sky and the ground of `palette`.
 fn theme(palette: &tokens::Palette) -> CameraCommand {
     let rgb = |name: &str| {
         let value = palette.color(name);
@@ -185,6 +185,7 @@ fn theme(palette: &tokens::Palette) -> CameraCommand {
     CameraCommand::Theme {
         grid: rgb("scene-grid"),
         sky: rgb("scene-sky"),
+        ground: rgb("scene-ground-fill"),
     }
 }
 /// The command the worker gets for `command`: an orbit step becomes the
@@ -229,6 +230,17 @@ mod tests {
         assert!(!empty(
             &serde_json::json!({"scan": {"points": [0., 0., 0.]}})
         ));
+    }
+
+    #[test]
+    fn the_theme_paints_the_ground_of_each_palette() {
+        let ground = |palette| match theme(palette) {
+            CameraCommand::Theme { ground, .. } => ground,
+            _ => unreachable!(),
+        };
+        // `scene-ground-fill`: #1d2227 dark, #e6eaef light (#359).
+        assert_eq!(ground(&tokens::DARK), [29., 34., 39.].map(|c| c / 255.));
+        assert_eq!(ground(&tokens::LIGHT), [230., 234., 239.].map(|c| c / 255.));
     }
 
     #[test]
