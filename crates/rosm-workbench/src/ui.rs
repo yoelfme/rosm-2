@@ -3812,8 +3812,10 @@ impl Workbench {
     /// boxes; boxes are buttons that select.
     fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
         let diagram = self.state.diagram(self.graph_scope, self.graph_zoom.zoom);
+        // The row wraps, so a split pane keeps the zoom group and Fit (#358).
         let mut header = div()
             .flex()
+            .flex_wrap()
             .items_baseline()
             .gap_3()
             .child(div().font_weight(FontWeight::SEMIBOLD).child("ROS graph"))
