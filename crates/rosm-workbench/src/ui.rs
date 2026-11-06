@@ -1317,8 +1317,9 @@ impl Workbench {
             .flex_col()
             .gap(px(tokens::SECTION_GAP))
             .w(px(width))
-            .max_h(px(f32::from(viewport.height) * 0.8))
-            .overflow_y_scroll()
+            // A fixed height keeps the top edge still while the search
+            // filters rows; only the rows scroll, so Close stays shown (#350).
+            .h(px(f32::from(viewport.height) * 0.8))
             .px(px(VIEW_PADDING[1]))
             .py(px(VIEW_PADDING[0]))
             .border_1()
@@ -1342,7 +1343,14 @@ impl Workbench {
                 "Search shortcuts".into(),
                 cx,
             ))
-            .child(table)
+            .child(
+                div()
+                    .id("shortcuts-rows")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(table),
+            )
             .child(div().flex().justify_end().child(self.button(
                 MODAL_CLOSE,
                 "Close",
