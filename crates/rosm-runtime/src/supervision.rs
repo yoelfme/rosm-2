@@ -209,12 +209,28 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Bridge packets as the journal keeps them (#364): about 120 exchanges a
+/// second per leg would otherwise grow the journals by GBs a run. The count,
+/// the byte size and the image stamps stay; the bridge check reads the stamps.
+fn summarize_packets(value: &mut serde_json::Value) {
+    if let Some(packets) = value.get("packets").and_then(|p| p.as_array()) {
+        let image_stamps: Vec<_> = packets
+            .iter()
+            .filter(|q| q["mapping"] == "image")
+            .map(|q| q["stamp_ns"].clone())
+            .collect();
+        value["packets"] = serde_json::json!({"count": packets.len(),
+            "bytes": value["packets"].to_string().len(), "image_stamps": image_stamps});
+    }
+}
+
 /// A request as the journal keeps it: a Scene `overlay` request over 512
 /// bytes, its points at several hertz, becomes its size and element count,
-/// so the payload does not fill the journal (#350). Other requests stay in
-/// full: the bridge check reads the image stamps of its packets (#362).
+/// so the payload does not fill the journal (#350). Bridge packets become a
+/// summary (#364). Other requests stay in full.
 fn journaled(request: &Request) -> serde_json::Value {
     let mut row = serde_json::json!(request);
+    summarize_packets(&mut row["arguments"]);
     let bytes = row["arguments"].to_string().len();
     if request.operation == "overlay" && bytes > 512 {
         let items = match &request.arguments {
@@ -240,6 +256,9 @@ fn journaled_event(envelope: &EventEnvelope) -> serde_json::Value {
             "topic": feed["topic"], "type": feed["type"], "stamp_ns": feed["stamp_ns"],
             "summary": {"bytes": feed.to_string().len(), "items": items},
         });
+    }
+    if let Event::Completed { .. } = &envelope.event {
+        summarize_packets(&mut row["event"]["detail"]);
     }
     row
 }
@@ -1516,16 +1535,49 @@ mod journal_tests {
         assert_eq!(row["arguments"]["summary"]["items"], 2);
         assert!(row["arguments"]["summary"]["bytes"].as_u64().unwrap() > 512);
         assert_eq!(row["request_id"], "1");
-        let packets = serde_json::json!({"packets": vec![[0.5_f64, 0.5]; 200]});
+        let image = serde_json::json!({"mapping": "image", "stamp_ns": 9, "data": vec![0; 300]});
+        let clock = serde_json::json!({"mapping": "clock", "stamp_ns": 8, "data": {}});
+        let packets = serde_json::json!([image, clock]);
         let exchange = Request {
             operation: "exchange".into(),
-            ..request(packets.clone())
+            ..request(serde_json::json!({"version": 1, "packets": packets.clone()}))
         };
+        let logged = &journaled(&exchange)["arguments"];
+        assert_eq!(logged["version"], 1);
         assert_eq!(
-            journaled(&exchange)["arguments"],
-            packets,
-            "bridge packets stay in full"
+            logged["packets"],
+            serde_json::json!({"count": 2, "bytes": packets.to_string().len(), "image_stamps": [9]}),
+            "bridge packets become a summary with the image stamps (#364)"
         );
+    }
+
+    #[test]
+    fn a_completed_exchange_is_journaled_without_its_packets() {
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: Identity {
+                    context_id: "c".into(),
+                    context_generation: 1,
+                    run: None,
+                },
+                origin: "guardian".into(),
+                observed_ns: 5,
+                simulation_ns: None,
+            },
+            event: Event::Completed {
+                request_id: "4".into(),
+                outcome: Outcome::Success,
+                detail: serde_json::json!({"packets": [{"mapping": "joints", "data": vec![0.1; 90]}],
+                    "state": "connected"}),
+                fatal: false,
+            },
+        };
+        let row = journaled_event(&envelope);
+        let detail = &row["event"]["detail"];
+        assert_eq!(detail["state"], "connected");
+        assert_eq!(detail["packets"]["count"], 1);
+        assert_eq!(detail["packets"]["image_stamps"], serde_json::json!([]));
+        serde_json::from_value::<EventEnvelope>(row).unwrap();
     }
 
     #[test]

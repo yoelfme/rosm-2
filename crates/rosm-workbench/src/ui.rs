@@ -5984,58 +5984,72 @@ impl Render for Workbench {
         });
         // The fault banner (#353) takes the free end of the first pane's
         // view strip, one line at a fixed height, so nothing moves when it
-        // shows. The first diagnostic shows; Details shows them all.
-        // shortcut: a narrow split pane leaves the banner little room; give it a row of its own if that hurts.
+        // shows. The first diagnostic shows; Details shows them all. A split
+        // pane is too narrow for it, so there it takes a row of its own.
         let banners = self.banners();
+        let mut banner_row = None;
         if let Some(node) = banners.first() {
             let line = banner_line(&node.label);
-            tabs = tabs.child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px(px(PANEL_PADDING_X))
-                    .child(
-                        // A one-line clamp measures again at the final
-                        // width, so a cut line ends with the ellipsis (#162).
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .line_clamp(1)
-                            .text_color(rgb(theme().amber))
-                            .child(line)
-                            .child(self.static_text_node(node.id.to_owned(), node.label.clone())),
-                    )
-                    .child(self.button(
-                        "banner-details",
-                        if self.banner_details {
-                            "Hide details"
-                        } else {
-                            "Details"
-                        },
-                        Action::BannerDetails,
+            let banner = div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px(px(PANEL_PADDING_X))
+                .child(
+                    // A one-line clamp measures again at the final
+                    // width, so a cut line ends with the ellipsis (#162).
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .text_color(rgb(theme().amber))
+                        .child(line)
+                        .child(self.static_text_node(node.id.to_owned(), node.label.clone())),
+                )
+                .child(self.button(
+                    "banner-details",
+                    if self.banner_details {
+                        "Hide details"
+                    } else {
+                        "Details"
+                    },
+                    Action::BannerDetails,
+                    true,
+                    cx,
+                ))
+                .children(journal_path(&node.label).map(|path| {
+                    self.button(
+                        "banner-journal",
+                        "Open journal",
+                        Action::Send(Command::EditAt {
+                            path: path.to_owned(),
+                            line: 1,
+                        }),
                         true,
                         cx,
-                    ))
-                    .children(journal_path(&node.label).map(|path| {
-                        self.button(
-                            "banner-journal",
-                            "Open journal",
-                            Action::Send(Command::EditAt {
-                                path: path.to_owned(),
-                                line: 1,
-                            }),
-                            true,
-                            cx,
-                        )
-                    })),
-            );
+                    )
+                }));
+            if self.layout.split.is_none() {
+                tabs = tabs.child(banner);
+            } else {
+                banner_row = Some(
+                    div()
+                        .h(px(sizes.view_strip))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .overflow_hidden()
+                        .border_b_1()
+                        .border_color(rgb(theme().line))
+                        .child(banner),
+                );
+            }
         }
         let split = self.layout.split;
         if split.is_none() {
@@ -6404,6 +6418,7 @@ impl Render for Workbench {
                                 cx.listener(|view, _, _, _| view.split_focused = false),
                             )
                             .child(tabs)
+                            .children(banner_row)
                             .child(
                                 div()
                                     .id("main-scroll")
