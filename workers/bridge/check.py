@@ -56,6 +56,8 @@ try:
  mappings=json.loads((ROOT/'workers/bridge'/('kinds-mappings.json' if kinds else 'mappings.json')).read_text())
  if kinds:
   for topic in ('int32','string'):echoes[topic]=subprocess.Popen([str(H/'bin/gz'),'topic','-e','-t','/bridge/'+topic],env=spec['environment'],stdout=file(f'gz-{topic}.stdout'),stderr=subprocess.STDOUT)
+  # The Gazebo Int32 publisher of int32_to_ros (#330): 330, 331, ... one `gz topic -p` each.
+  echoes['button']=subprocess.Popen(['/bin/sh','-c','trap exit INT; i=330; while :; do "$0" topic -t /bridge/button -m gz.msgs.Int32 -p "data: $i"; i=$((i+1)); sleep .2; done',str(H/'bin/gz')],env=spec['environment'],stdout=file('gz-button.stdout'),stderr=subprocess.STDOUT)
   time.sleep(2)  # the native refuses a command while its Gazebo topic has no subscriber
  if a.case=='saturation':
   for mapping in mappings['mappings']:
