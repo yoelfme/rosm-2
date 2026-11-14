@@ -9,6 +9,10 @@ int main(int argc, char **argv) {
   std::vector<std::string> paths = {"/nonexistent/first", root};
   // model:// joins the authority and the path under each list entry, in order.
   assert(resolveMeshUri("model://cube/meshes/cube.stl", paths) == cube);
+  // package:// (a spawned SDF string, nav2_minimal_tb3_sim) is searched the
+  // same way, as the server's gz-common lookup does (#338).
+  assert(resolveMeshUri("package://cube/meshes/cube.stl", paths) == cube);
+  assert(resolveMeshUri("package://cube/../cube/meshes/cube.stl", paths).empty());
   // A relative path is searched under the list the same way.
   assert(resolveMeshUri("cube/meshes/cube.stl", paths) == cube);
   // file:// and an absolute path name the file directly.
