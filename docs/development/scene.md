@@ -110,12 +110,15 @@ gz-rendering `MeshDescriptor`; `scale` applies, and `submesh` and
 through the list in the worker's `GZ_SIM_RESOURCE_PATH`, which is the list the
 coordinator launched the server with (`SceneConfig::resource_paths`, from the
 coordinator's `scene_connection`; a `scene_connection` without the list refuses
-the scene session): `model://authority/path` and a relative path
-are searched under each entry in order, `file://` and an absolute path name the
+the scene session): `model://authority/path`, any other
+`scheme://authority/path` such as `package://` (#338), and a relative path
+are searched under each entry in order, as gz-common's `FindFileURI` does, `file://` and an absolute path name the
 file. The lookups never throw. The resolved path is logged once per URI in the worker's stderr. The
 server reports the mesh of an `<include>`d model as the absolute path it
-resolved, and the mesh of a spawned model as the `model://` URI verbatim; the
-resolver takes both.
+resolved, and the mesh of a spawned model as its URI verbatim (`model://`, or
+`package://` in the nav2 TurtleBot3 SDF, which resolves through the
+`<ros_prefix>/share` entry its spawn launch file appends); the resolver takes
+all of them.
 
 Materials: plain colour (`ambient`, `diffuse`, `specular`, `emissive`,
 transparency) as the visual reports it; a mesh without a material keeps its own
@@ -138,7 +141,7 @@ rest: the state rides one 64 KiB response line.
 
 | Diagnostic | When |
 | --- | --- |
-| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or a `model://` or relative URI has a `..` segment, which would leave the roots (an absolute path with `..` names its file, #314); the entity is undrawn |
+| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or a searched (`scheme://` or relative) URI has a `..` segment, which would leave the roots (an absolute path with `..` names its file, #314); the entity is undrawn |
 | `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
 | `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
 | `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |

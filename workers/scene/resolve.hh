@@ -25,11 +25,12 @@ inline std::string meshNotFound(const std::string &uri) {
   return "mesh " + uri + " not found";
 }
 
-// `model://authority/path` and a relative path are searched under each list
-// entry in order; `file://` and an absolute path name the file. Empty when
-// no candidate exists, so the caller can name the URI in a diagnostic. In a
-// searched URI a `..` segment would leave the roots, so it resolves to
-// nothing; an absolute path names any file already, and the server sends
+// `model://authority/path`, any other `scheme://authority/path` such as
+// `package://` (#338), and a relative path are searched under each list
+// entry in order, as the server's gz-common lookup does; `file://` and an
+// absolute path name the file. Empty when no candidate exists, so the
+// caller can name the URI in a diagnostic. In a searched URI a `..` segment
+// would leave the roots, so it resolves to nothing; an absolute path names any file already, and the server sends
 // one with `..` when a resource path has one (#314). The lookups never
 // throw: an unreadable root is a missing candidate.
 inline std::string resolveMeshUri(const std::string &uri,
@@ -38,12 +39,13 @@ inline std::string resolveMeshUri(const std::string &uri,
   if (uri.empty())
     return "";
   std::error_code ec;
-  const std::string file = "file://", model = "model://";
+  const std::string file = "file://";
   if (uri.rfind(file, 0) == 0 || uri[0] == '/') {
     auto path = uri.rfind(file, 0) == 0 ? uri.substr(file.size()) : uri;
     return fs::exists(path, ec) ? path : "";
   }
-  auto tail = uri.rfind(model, 0) == 0 ? uri.substr(model.size()) : uri;
+  auto scheme = uri.find("://");
+  auto tail = scheme == std::string::npos ? uri : uri.substr(scheme + 3);
   for (const auto &segment : fs::path(tail))
     if (segment == "..")
       return "";
