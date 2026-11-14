@@ -32,6 +32,7 @@ SI units and native simulation stamps:
 | point_cloud2 | `gz.msgs.PointCloudPacked` | `sensor_msgs/msg/PointCloud2` | Gazebo → ROS through the bulk ring (below, #322); sensor frame (`frame_id`, or the header's); `bulk { buffers, max_bytes }` required; `height`, `width`, `point_step`, `row_step`, `is_dense`, `is_bigendian` and the fields from the sample, each field's `datatype` the ROS `PointField` number (the gz enum plus 1); the bytes as the sensor wrote them; header stamp. A `gpu_lidar` publishes it on `<topic>/points` |
 | int32 | `gz.msgs.Int32` | `std_msgs/msg/Int32` | ROS → Gazebo (#322); no frame fields (`frame_id` and `entity` are refused); reliable; no timestamp |
 | string | `gz.msgs.StringMsg` | `std_msgs/msg/String` | ROS → Gazebo (#322); no frame fields (`frame_id` and `entity` are refused); reliable; no timestamp |
+| int32_to_ros | `gz.msgs.Int32` | `std_msgs/msg/Int32` | Gazebo → ROS (#330); no frame fields (`frame_id` and `entity` are refused); reliable or best effort; the Gazebo header stamp travels with the sample (0 when the publisher sets none) and the ROS message has no header |
 | nav_sat_fix | `gz.msgs.NavSat` | `sensor_msgs/msg/NavSatFix` | Gazebo → ROS (#322); sensor frame (`frame_id`, or the header's; the `navsat` sensor writes its frame in the message's own `frame_id` field, which is used when the header has none); `latitude` and `longitude` in degrees and `altitude` in metres; `status` 0 (fix) and `service` 1 (GPS), as upstream `ros_gz_bridge`; covariance zero with type 0 (unknown); header stamp |
 
 Frames (#322, spec #320 Q11): `frame_id` is optional on `imu`, `odometry`,
@@ -44,7 +45,13 @@ When the Gazebo header has no frame either, the ROS header frame is empty,
 as with upstream `ros_gz_bridge`. `pose` still requires `frame_id`: a
 `Pose_V` entry has no frame to copy. The Gazebo directions follow the
 launch-file corpus (`docs/research/launch-to-simulation-corpus.md`, section
-4): `int32` is ROS → Gazebo, like 8 of the 9 corpus entries.
+4): `int32` is ROS → Gazebo, like 8 of the 9 corpus entries; `int32_to_ros`
+carries the ninth, Gazebo → ROS (#330). The converter takes the kind of the
+entry's direction. In C21 the ninth entry (`/hmi/buttons/_set`) gets
+`int32_to_ros`, but the bridge is already at its 16 mappings, so the entry is
+skipped with that reason. The Create 3 include of C21 has one more Gazebo →
+ROS Int32 (`/create3_buttons`), which is now mapped. A bidirectional Int32
+entry gets one mapping, `int32`, because a topic has one mapping.
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -289,6 +296,7 @@ only when it has nothing to carry.
 | point_cloud2 | 5 Hz (`/bridge/scan/points`, the kinds world's `gpu_lidar`, 360 points of 32 bytes) | one descriptor per sample; the 11,520 bytes take the bulk ring; 2 of 46 dropped in the startup window | best effort, depth 4, 3 buffers of 65,536 bytes |
 | int32 | 10 Hz from the kinds peer (ROS → Gazebo) | all: 77 published | reliable, depth 10 |
 | string | 10 Hz from the kinds peer (ROS → Gazebo) | all: 77 published | reliable, depth 10 |
+| int32_to_ros | one `gz topic -p` process per value, in a loop in `check.py --case kinds` (Gazebo → ROS, `/bridge/button`, 330, 331, …) (#330) | all: 11 received, 11 published, 0 dropped; the kinds peer subscribed after the first 4 and got 336–342 in order | reliable, depth 10 |
 | nav_sat_fix | 10 Hz (`/bridge/navsat`, the kinds world's `navsat` sensor) | all: 90 received, 90 published | best effort, depth 10 |
 | image | 15 Hz (`/bridge/image`, the bridge test world's 640×480 rgb8 camera; the Burger has none) | one descriptor per frame; the 921,600 bytes take the bulk ring | reliable, depth 4, 3 buffers of 921,600 bytes: a 921,600-byte message is over a hundred UDP fragments on this Mac's loopback (Fast DDS sends it outside its shared-memory segment), and best effort delivered 43 of 282 in a plain rclpy probe where reliable delivered 280 of 281; a full ring drops the newest frame |
 

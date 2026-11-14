@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ordinary external ROS node for the #322 kinds: receives CameraInfo, PointCloud2, NavSatFix and Imu,
-whose mappings declare no frame_id, and publishes TwistStamped, Int32 and String to Gazebo."""
+whose mappings declare no frame_id, and a Gazebo Int32 (#330), and publishes TwistStamped, Int32 and String to Gazebo."""
 import json
 import math
 from pathlib import Path
@@ -20,7 +20,7 @@ out=Path(sys.argv[2]);out.mkdir()
 ros=rclpy.Context();rclpy.init(args=[],context=ros,domain_id=source['selection']['domain'])
 node=rclpy.create_node('rosm_external_kinds_check',context=ros)
 qos=QoSProfile(depth=16,reliability=ReliabilityPolicy.BEST_EFFORT)
-received={'info':[],'points':[],'fix':[],'imu':[],'pose':[]};stop=False
+received={'info':[],'points':[],'fix':[],'imu':[],'pose':[]};buttons=[];stop=False
 def ns(msg):return msg.header.stamp.sec*1_000_000_000+msg.header.stamp.nanosec
 def record(kind,msg):
  if len(received[kind])>=200:received[kind].pop(0)
@@ -35,7 +35,9 @@ def record(kind,msg):
  received[kind].append(value)
 subscriptions=[node.create_subscription(CameraInfo,'/camera/camera_info',lambda m:record('info',m),qos),node.create_subscription(PointCloud2,'/points',lambda m:record('points',m),qos),
  node.create_subscription(NavSatFix,'/fix',lambda m:record('fix',m),qos),node.create_subscription(Imu,'/bridge/imu',lambda m:record('imu',m),qos),
- node.create_subscription(PoseStamped,'/bridge/pose',lambda m:record('pose',m),qos)]
+ node.create_subscription(PoseStamped,'/bridge/pose',lambda m:record('pose',m),qos),
+ # Int32 has no header (#330): its values are kept apart from the stamped kinds.
+ node.create_subscription(Int32,'/bridge/button',lambda m:buttons.append(m.data),10)]
 twist=node.create_publisher(TwistStamped,'/cmd_vel',16);number=node.create_publisher(Int32,'/bridge/int32',10);text=node.create_publisher(String,'/bridge/string',10)
 started=time.monotonic();last=0;sent=0
 for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:globals().__setitem__('stop',True))
@@ -49,10 +51,12 @@ try:
     message=TwistStamped();message.header.frame_id='base_link';message.twist.linear.x=.5;message.twist.angular.z=.25;twist.publish(message)
     number.publish(Int32(data=322+sent));text.publish(String(data=f'rosm-322 {sent}'));sent+=1
    last=now
-   (out/'heartbeat.json').write_text(json.dumps({'elapsed':now-started,'sent':sent,'received':{k:len(v) for k,v in received.items()}}))
+   (out/'heartbeat.json').write_text(json.dumps({'elapsed':now-started,'sent':sent,'received':{k:len(v) for k,v in received.items()},'buttons':len(buttons)}))
   if now-started>8 and not (out/'result.json').exists():
    errors=[]
    if not all(len(v)>=3 for v in received.values()):errors.append('missing repeated camera info/point cloud/fix/imu/pose observations')
+   # check.py publishes 330, 331, ... on the Gazebo topic (a publish before discovery is lost): they arrive in order.
+   if len(buttons)<3 or buttons[0]<330 or any(b<=v for v,b in zip(buttons,buttons[1:])):errors.append(f'Gazebo Int32 values did not reach ROS in order: {buttons[:20]}')
    # Each mapping but pose declares no frame_id: the received frame is the one the Gazebo sensor wrote in its header.
    for kind in ('info','points','fix','imu'):
     if any(not v['frame_id'] for v in received[kind]):errors.append(f'{kind} frame was not copied from the Gazebo header')
@@ -66,7 +70,7 @@ try:
    if received['pose'] and math.dist(received['pose'][-1]['position'],[0,0,1])<.3:errors.append('TwistStamped did not move the body')
    for values in received.values():
     if any(b['ns']<a['ns'] for a,b in zip(values,values[1:])):errors.append('backwards native simulation time')
-   result={'status':'failed' if errors else 'passed','errors':errors,'sent':sent,'received':{k:v[-3:] for k,v in received.items()},'counts':{k:len(v) for k,v in received.items()},
+   result={'status':'failed' if errors else 'passed','errors':errors,'sent':sent,'received':{k:v[-3:] for k,v in received.items()},'counts':{k:len(v) for k,v in received.items()},'buttons':buttons,
            'pose_from_start_m':math.dist(received['pose'][-1]['position'],[0,0,1]) if received['pose'] else None}
    (out/'result.json').write_text(json.dumps(result,indent=2))
 finally:

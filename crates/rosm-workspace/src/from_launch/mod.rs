@@ -36,93 +36,104 @@ const GZ_ROS2_CONTROL_PLUGINS: [&str; 2] = ["gz_ros2_control-system", "ign_ros2_
 pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
 
 /// The bridge kind of each type pair: ROS type, Gazebo type, kind and the
-/// direction the kind carries (`true`: Gazebo to ROS). A new kind is one row.
-pub const TYPE_PAIRS: &[(&str, &str, MappingKind, bool)] = &[
+/// direction the kind carries. A new kind is one row.
+/// A type pair with a kind for each direction has two rows (#330).
+const TYPE_PAIRS: &[(&str, &str, MappingKind, Direction)] = &[
     (
         "rosgraph_msgs/msg/Clock",
         "gz.msgs.Clock",
         MappingKind::Clock,
-        true,
+        Direction::GzToRos,
     ),
     (
         "geometry_msgs/msg/PoseStamped",
         "gz.msgs.Pose_V",
         MappingKind::Pose,
-        true,
+        Direction::GzToRos,
     ),
-    ("sensor_msgs/msg/Imu", "gz.msgs.IMU", MappingKind::Imu, true),
+    (
+        "sensor_msgs/msg/Imu",
+        "gz.msgs.IMU",
+        MappingKind::Imu,
+        Direction::GzToRos,
+    ),
     (
         "geometry_msgs/msg/Twist",
         "gz.msgs.Twist",
         MappingKind::Twist,
-        false,
+        Direction::RosToGz,
     ),
     (
         "nav_msgs/msg/Odometry",
         "gz.msgs.Odometry",
         MappingKind::Odometry,
-        true,
+        Direction::GzToRos,
     ),
     (
         "tf2_msgs/msg/TFMessage",
         "gz.msgs.Pose_V",
         MappingKind::Tf,
-        true,
+        Direction::GzToRos,
     ),
     (
         "sensor_msgs/msg/JointState",
         "gz.msgs.Model",
         MappingKind::JointState,
-        true,
+        Direction::GzToRos,
     ),
     (
         "sensor_msgs/msg/LaserScan",
         "gz.msgs.LaserScan",
         MappingKind::LaserScan,
-        true,
+        Direction::GzToRos,
     ),
     (
         "sensor_msgs/msg/Image",
         "gz.msgs.Image",
         MappingKind::Image,
-        true,
+        Direction::GzToRos,
     ),
     (
         "geometry_msgs/msg/TwistStamped",
         "gz.msgs.Twist",
         MappingKind::TwistStamped,
-        false,
+        Direction::RosToGz,
     ),
     (
         "sensor_msgs/msg/CameraInfo",
         "gz.msgs.CameraInfo",
         MappingKind::CameraInfo,
-        true,
+        Direction::GzToRos,
     ),
     (
         "sensor_msgs/msg/PointCloud2",
         "gz.msgs.PointCloudPacked",
         MappingKind::PointCloud2,
-        true,
+        Direction::GzToRos,
     ),
-    // shortcut: Int32 Gazebo to ROS has no kind yet (#330); such an entry is skipped by direction.
     (
         "std_msgs/msg/Int32",
         "gz.msgs.Int32",
         MappingKind::Int32,
-        false,
+        Direction::RosToGz,
     ),
     (
         "std_msgs/msg/String",
         "gz.msgs.StringMsg",
         MappingKind::String,
-        false,
+        Direction::RosToGz,
     ),
     (
         "sensor_msgs/msg/NavSatFix",
         "gz.msgs.NavSat",
         MappingKind::NavSatFix,
-        true,
+        Direction::GzToRos,
+    ),
+    (
+        "std_msgs/msg/Int32",
+        "gz.msgs.Int32",
+        MappingKind::Int32ToRos,
+        Direction::GzToRos,
     ),
 ];
 
@@ -2464,31 +2475,40 @@ impl<'a> Reader<'a> {
                 true => resolve(&entry.gz_topic, &entry.namespace),
                 false => format!("/{}", entry.gz_topic.trim_start_matches('/')),
             };
-            let Some((_, _, kind, gz_to_ros)) = TYPE_PAIRS
-                .iter()
-                .find(|(r, g, _, _)| *r == ros_type && *g == gz_type)
+            // The row of the entry's direction; else the first, whose skip or drop note names its direction.
+            let rows = || {
+                TYPE_PAIRS
+                    .iter()
+                    .filter(|(r, g, _, _)| *r == ros_type && *g == gz_type)
+            };
+            let Some((_, _, kind, carried)) = rows()
+                .find(|(_, _, _, carried)| *carried == entry.direction)
+                .or_else(|| rows().next())
             else {
                 self.report
                     .skipped
                     .push(format!("{ros_topic} {ros_type} ({gz_type}): {NO_KIND}"));
                 continue;
             };
-            let carried = if *gz_to_ros {
-                Direction::GzToRos
-            } else {
-                Direction::RosToGz
-            };
-            let (kind_direction, lost) = if *gz_to_ros {
+            let (kind_direction, lost) = if *carried == Direction::GzToRos {
                 ("Gazebo to ROS", "ROS to Gazebo")
             } else {
                 ("ROS to Gazebo", "Gazebo to ROS")
             };
             if entry.direction == Direction::Both {
+                // A pair with a kind for each direction still gets one mapping: a topic has one.
+                let why = if rows().count() > 1 {
+                    format!(
+                        "a topic has one mapping, and its {} kind carries {kind_direction}",
+                        kind_name(kind)
+                    )
+                } else {
+                    format!("the {} kind carries {kind_direction} only", kind_name(kind))
+                };
                 self.drop_note(format!(
-                    "the {lost} half of the bidirectional entry {ros_topic}: the {} kind carries {kind_direction} only",
-                    kind_name(kind)
+                    "the {lost} half of the bidirectional entry {ros_topic}: {why}"
                 ));
-            } else if entry.direction != carried {
+            } else if entry.direction != *carried {
                 self.report.skipped.push(format!(
                     "{ros_topic} {ros_type}: the entry is {lost}, and the kind carries {kind_direction} only"
                 ));
@@ -2638,6 +2658,7 @@ fn spatial(kind: &MappingKind) -> bool {
             | MappingKind::JointState
             | MappingKind::Int32
             | MappingKind::String
+            | MappingKind::Int32ToRos
     )
 }
 

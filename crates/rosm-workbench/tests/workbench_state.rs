@@ -1274,7 +1274,7 @@ mod navigation_and_capabilities {
             (
                 "Typed ROS-Harmonic bridge",
                 "partial",
-                "Explicit Clock, Pose, IMU, Odometry, TF, JointState, CameraInfo and NavSatFix mappings; body-frame Twist and TwistStamped, Int32 and String commands; LaserScan, Image and PointCloud2 through the bulk ring",
+                "Explicit Clock, Pose, IMU, Odometry, TF, JointState, CameraInfo, NavSatFix and Gazebo → ROS Int32 mappings; body-frame Twist and TwistStamped, Int32 and String commands; LaserScan, Image and PointCloud2 through the bulk ring",
             ),
             (
                 "Parameters in the UI",

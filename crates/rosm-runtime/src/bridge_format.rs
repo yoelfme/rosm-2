@@ -38,10 +38,12 @@ pub enum MappingKind {
     String,
     /// `gz.msgs.NavSat` to `sensor_msgs/msg/NavSatFix` (#322).
     NavSatFix,
+    /// `gz.msgs.Int32` to `std_msgs/msg/Int32`, no frame (#330).
+    Int32ToRos,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 15] = [
+    pub const ALL: [MappingKind; 16] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
@@ -57,6 +59,7 @@ impl MappingKind {
         MappingKind::Int32,
         MappingKind::String,
         MappingKind::NavSatFix,
+        MappingKind::Int32ToRos,
     ];
     /// The kinds whose samples travel through a bulk ring, not as JSON.
     pub fn is_bulk(&self) -> bool {
@@ -174,7 +177,14 @@ impl MappingSet {
             {
                 return Err("invalid/duplicate mapping name, topic or queue depth".into());
             }
-            if [MappingKind::Clock, MappingKind::Int32, MappingKind::String].contains(&m.kind) {
+            if [
+                MappingKind::Clock,
+                MappingKind::Int32,
+                MappingKind::String,
+                MappingKind::Int32ToRos,
+            ]
+            .contains(&m.kind)
+            {
                 if m.frame_id.is_some() || m.entity.is_some() {
                     return Err(format!(
                         "{} has no spatial frame/entity: frame_id and entity are refused",

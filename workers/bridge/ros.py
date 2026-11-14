@@ -60,7 +60,7 @@ from nav_msgs.msg import Odometry
 from tf2_msgs.msg import TFMessage
 from rosidl_runtime_py import set_message_fields
 MESSAGES={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image,
-          'camera_info':CameraInfo,'point_cloud2':PointCloud2,'nav_sat_fix':NavSatFix,'twist':Twist,'twist_stamped':TwistStamped,'int32':Int32,'string':String}
+          'camera_info':CameraInfo,'point_cloud2':PointCloud2,'nav_sat_fix':NavSatFix,'twist':Twist,'twist_stamped':TwistStamped,'int32':Int32,'string':String,'int32_to_ros':Int32}
 if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
     raise ValueError('rclpy shadowed outside selected ROS closure')
 ros=Context();rclpy.init(args=[],context=ros,domain_id=selection['domain'])
@@ -110,6 +110,7 @@ def message(mapping,packet):
     elif kind=='point_cloud2':set_message_fields(msg,convert.point_cloud2(mapping,packet,rings[mapping['id']].read(data)))
     elif kind=='camera_info':set_message_fields(msg,convert.camera_info(mapping,packet))
     elif kind=='nav_sat_fix':set_message_fields(msg,convert.nav_sat_fix(mapping,packet))
+    elif kind=='int32_to_ros':msg.data=data['data']  # std_msgs/Int32 has no header (#330)
     else:
         stamp=msg.clock if kind=='clock' else msg.header.stamp
         stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)
@@ -121,7 +122,7 @@ def message(mapping,packet):
     return msg
 
 def publish(packet):
-    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image','camera_info','point_cloud2','nav_sat_fix'));key=mapping['id']
+    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image','camera_info','point_cloud2','nav_sat_fix','int32_to_ros'));key=mapping['id']
     if mapping['kind'] in BULK_KINDS:
         # Published or historical (#216), the lease goes back on the next exchange.
         queues[key].append(protocol.packet(bulk.consume(packet,protocol.identity['run']['generation'],counters[key],lambda sample:publishers[key].publish(message(mapping,sample)))));return
@@ -132,7 +133,7 @@ executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 # heartbeats start once the GIL-holding native loading is over; readiness still requires an exchange.
 protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image,twist_stamped,camera_info,point_cloud2,int32,string,nav_sat_fix',
+    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image,twist_stamped,camera_info,point_cloud2,int32,string,nav_sat_fix,int32_to_ros',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
     'published_counter':policy['published_counter'],'shm_segment_bytes':str(segment)})
 try:

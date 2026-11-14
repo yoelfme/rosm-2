@@ -203,7 +203,7 @@ class Protocol:
             if not earlier:self.received_stamp[mapping['id']]=stamp
             return mapping
         expected={'clock':set(),'pose':{'position','orientation'},'imu':{'frame','orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'frame','position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'},'bulk_release':{'index','lease'},
-                  'twist_stamped':{'linear','angular'},'int32':{'data'},'string':{'data'},'camera_info':{'frame','width','height','distortion_model','d','k','r','p'},'nav_sat_fix':{'frame','latitude','longitude','altitude'}}[kind]
+                  'twist_stamped':{'linear','angular'},'int32':{'data'},'int32_to_ros':{'data'},'string':{'data'},'camera_info':{'frame','width','height','distortion_model','d','k','r','p'},'nav_sat_fix':{'frame','latitude','longitude','altitude'}}[kind]
         if not isinstance(data,dict) or set(data)!=expected:
             raise ValueError('malformed typed message fields')
         if kind=='bulk_release':
@@ -222,7 +222,7 @@ class Protocol:
             # One entry per joint (#211): a non-empty name and finite position and velocity.
             if not data['name'] or any(not isinstance(v,list) or len(v)!=len(data['name']) for v in data.values()) or any(type(n) is not str or not n for n in data['name']) or any(type(v) not in (int,float) or not math.isfinite(v) for v in data['position']+data['velocity']):
                 raise ValueError('malformed typed joint state')
-        elif kind=='int32':
+        elif kind in ('int32','int32_to_ros'):
             if type(data['data']) is not int or not -2**31<=data['data']<2**31:
                 raise ValueError('malformed typed int32')
         elif kind=='string':

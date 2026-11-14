@@ -174,6 +174,16 @@ class SensorKinds(unittest.TestCase):
         with self.assertRaises(ValueError):
             protocol.validate(packet('fix', dict(NAV_SAT, latitude=float('nan')), sequence=2), ('nav_sat_fix',))
 
+    def test_a_gazebo_int32_is_stamped_and_in_range(self):
+        # The Gazebo to ROS Int32 (#330): the gz header stamp rides along, 0 when the publisher sets none.
+        protocol = bare_protocol([mapping('button', 'int32_to_ros')])
+        self.assertEqual(protocol.validate(packet('button', {'data': -7}, stamp_ns=0), ('int32_to_ros',))['id'], 'button')
+        for bad in ({'data': 2**31}, {'data': 1.5}, {'data': 1, 'frame': ''}):
+            with self.assertRaises(ValueError, msg=bad):
+                protocol.validate(packet('button', bad, sequence=2), ('int32_to_ros',))
+        with self.assertRaises(ValueError):
+            protocol.validate(packet('button', {'data': 1}, stamp_ns=None, sequence=3), ('int32_to_ros',))
+
     def test_an_odometry_without_frame_id_copies_the_header_frame(self):
         fixture = json.loads((fixtures/'odometry.json').read_text())
         sample = dict(fixture['packet'], data=dict(fixture['packet']['data'], frame='burger/odom'))

@@ -3,6 +3,8 @@ version: 3
 world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf
 scope_topics:
 - /hmi/led
+- /hmi/button
+- /hmi/ring
 - /hmi/display
 - /navsat
 record_topics: []
@@ -15,6 +17,24 @@ bridge:
     kind: int32
     gz_topic: /hmi/led
     ros_topic: /hmi/led
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: hmi_button
+    kind: int32_to_ros
+    gz_topic: /hmi/button
+    ros_topic: /hmi/button
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: hmi_ring
+    kind: int32
+    gz_topic: /hmi/ring
+    ros_topic: /hmi/ring
     frame_id: null
     entity: null
     qos:
