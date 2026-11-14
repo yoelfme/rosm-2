@@ -209,6 +209,60 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Bridge packets as the journal keeps them (#364): about 120 exchanges a
+/// second per leg would otherwise grow the journals by GBs a run. The count,
+/// the byte size and the image stamps stay; the bridge check reads the stamps.
+fn summarize_packets(value: &mut serde_json::Value) {
+    if let Some(packets) = value.get("packets").and_then(|p| p.as_array()) {
+        let image_stamps: Vec<_> = packets
+            .iter()
+            .filter(|q| q["mapping"] == "image")
+            .map(|q| q["stamp_ns"].clone())
+            .collect();
+        value["packets"] = serde_json::json!({"count": packets.len(),
+            "bytes": value["packets"].to_string().len(), "image_stamps": image_stamps});
+    }
+}
+
+/// A request as the journal keeps it: a Scene `overlay` request over 512
+/// bytes, its points at several hertz, becomes its size and element count,
+/// so the payload does not fill the journal (#350). Bridge packets become a
+/// summary (#364). Other requests stay in full.
+fn journaled(request: &Request) -> serde_json::Value {
+    let mut row = serde_json::json!(request);
+    summarize_packets(&mut row["arguments"]);
+    let bytes = row["arguments"].to_string().len();
+    if request.operation == "overlay" && bytes > 512 {
+        let items = match &request.arguments {
+            serde_json::Value::Array(items) => items.len(),
+            serde_json::Value::Object(items) => items.len(),
+            _ => 1,
+        };
+        row["arguments"] = serde_json::json!({"summary": {"bytes": bytes, "items": items}});
+    }
+    row
+}
+
+/// An event as the journal keeps it: a Scene feed (#354), several a second
+/// with a scan's ranges, becomes one row of its topic, type, stamp, item
+/// count and byte size; the parent still gets the full feed (#362).
+fn journaled_event(envelope: &EventEnvelope) -> serde_json::Value {
+    let mut row = serde_json::json!(envelope);
+    if let Event::SceneFeed { feed } = &envelope.event {
+        let items = (feed["ranges"].as_array())
+            .or(feed["transforms"].as_array())
+            .map_or(1, Vec::len);
+        row["event"]["feed"] = serde_json::json!({
+            "topic": feed["topic"], "type": feed["type"], "stamp_ns": feed["stamp_ns"],
+            "summary": {"bytes": feed.to_string().len(), "items": items},
+        });
+    }
+    if let Event::Completed { .. } = &envelope.event {
+        summarize_packets(&mut row["event"]["detail"]);
+    }
+    row
+}
+
 struct Journal {
     file: File,
     start: u64,
@@ -252,7 +306,7 @@ impl Journal {
             },
             event,
         };
-        self.record("event", &envelope)?;
+        self.record("event", journaled_event(&envelope))?;
         self.output
             .try_send(encode(&envelope)?)
             .map_err(|_| "parent output disconnected or saturated")?;
@@ -867,7 +921,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
                         reason,
                     })?,
                     Ok(()) => {
-                        journal.record("request", &request)?;
+                        journal.record("request", journaled(&request))?;
                         to_worker
                             .try_send(encode(&Control::Request(request))?)
                             .map_err(|_| "worker input saturated or disconnected")?;
@@ -1324,7 +1378,16 @@ fn supervise_input(
             }
             match guardian.try_recv() {
                 Ok(Input::Message(envelope)) => {
-                    journal.record("guardian_observation", &envelope)?;
+                    // guardian.jsonl keeps each exchange event in full; a second
+                    // copy here doubled the bridge journals at ~120 exchanges/s (#362).
+                    if !matches!(
+                        envelope.event,
+                        Event::Acknowledged { .. }
+                            | Event::Completed { .. }
+                            | Event::Rejected { .. }
+                    ) {
+                        journal.record("guardian_observation", journaled_event(&envelope))?;
+                    }
                     journal.simulation_ns = envelope.stamp.simulation_ns;
                     let event = envelope.event;
                     match &event {
@@ -1445,5 +1508,104 @@ mod kill_retry_tests {
         .unwrap();
         assert!(retried);
         assert!(targets.contains(&(id.pid, id.birth)));
+    }
+}
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+
+    #[test]
+    fn a_large_request_payload_is_journaled_as_its_size() {
+        let request = |arguments| Request {
+            request_id: "1".into(),
+            identity: Identity {
+                context_id: "c".into(),
+                context_generation: 1,
+                run: None,
+            },
+            operation: "overlay".into(),
+            arguments,
+            timeout_ms: 2000,
+        };
+        let small = serde_json::json!({"slot": 1});
+        assert_eq!(journaled(&request(small.clone()))["arguments"], small);
+        let large = serde_json::json!({"scan": vec![[0.5_f64, 0.5]; 200], "odom": []});
+        let row = journaled(&request(large));
+        assert_eq!(row["arguments"]["summary"]["items"], 2);
+        assert!(row["arguments"]["summary"]["bytes"].as_u64().unwrap() > 512);
+        assert_eq!(row["request_id"], "1");
+        let image = serde_json::json!({"mapping": "image", "stamp_ns": 9, "data": vec![0; 300]});
+        let clock = serde_json::json!({"mapping": "clock", "stamp_ns": 8, "data": {}});
+        let packets = serde_json::json!([image, clock]);
+        let exchange = Request {
+            operation: "exchange".into(),
+            ..request(serde_json::json!({"version": 1, "packets": packets.clone()}))
+        };
+        let logged = &journaled(&exchange)["arguments"];
+        assert_eq!(logged["version"], 1);
+        assert_eq!(
+            logged["packets"],
+            serde_json::json!({"count": 2, "bytes": packets.to_string().len(), "image_stamps": [9]}),
+            "bridge packets become a summary with the image stamps (#364)"
+        );
+    }
+
+    #[test]
+    fn a_completed_exchange_is_journaled_without_its_packets() {
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: Identity {
+                    context_id: "c".into(),
+                    context_generation: 1,
+                    run: None,
+                },
+                origin: "guardian".into(),
+                observed_ns: 5,
+                simulation_ns: None,
+            },
+            event: Event::Completed {
+                request_id: "4".into(),
+                outcome: Outcome::Success,
+                detail: serde_json::json!({"packets": [{"mapping": "joints", "data": vec![0.1; 90]}],
+                    "state": "connected"}),
+                fatal: false,
+            },
+        };
+        let row = journaled_event(&envelope);
+        let detail = &row["event"]["detail"];
+        assert_eq!(detail["state"], "connected");
+        assert_eq!(detail["packets"]["count"], 1);
+        assert_eq!(detail["packets"]["image_stamps"], serde_json::json!([]));
+        serde_json::from_value::<EventEnvelope>(row).unwrap();
+    }
+
+    #[test]
+    fn a_scene_feed_event_is_journaled_as_a_summary_without_points() {
+        let feed = serde_json::json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+            "stamp_ns": 7, "ranges": vec![1.5_f64; 360]});
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: Identity {
+                    context_id: "c".into(),
+                    context_generation: 1,
+                    run: None,
+                },
+                origin: "ros_observer".into(),
+                observed_ns: 5,
+                simulation_ns: None,
+            },
+            event: Event::SceneFeed { feed: feed.clone() },
+        };
+        let row = journaled_event(&envelope);
+        let logged = &row["event"]["feed"];
+        assert_eq!(row["event"]["type"], "scene_feed");
+        assert_eq!(logged["topic"], "/scan");
+        assert_eq!(logged["stamp_ns"], 7);
+        assert_eq!(logged["summary"]["items"], 360);
+        assert_eq!(logged["summary"]["bytes"], feed.to_string().len());
+        assert!(logged.get("ranges").is_none());
+        // The evidence checker reads every event row back as an envelope.
+        serde_json::from_value::<EventEnvelope>(row).unwrap();
     }
 }

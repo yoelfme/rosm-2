@@ -48,7 +48,7 @@ class SceneWorkerCheck(unittest.TestCase):
             value=json.loads(self.worker.stdout.readline())
             if value['type']==kind:return value
     def test_a_request_is_acknowledged_forwarded_and_completed_then_stop_ends_the_worker(self):
-        self.assertEqual((self.hello['type'],self.hello['role'],self.hello['operations']),('hello','scene',['frame','release','camera','scene']))
+        self.assertEqual((self.hello['type'],self.hello['role'],self.hello['operations']),('hello','scene',['frame','release','camera','scene','overlay']))
         self.send(self.request('scene'))
         self.assertEqual(self.event('ack')['request_id'],'1')
         complete=self.event('complete')

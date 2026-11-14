@@ -63,3 +63,31 @@ fn the_lab_worlds_pass_the_reader_unchanged() {
         assert_eq!(world.initial_state.len(), models, "{file}");
     }
 }
+
+/// Gazebo reads SDF with tinyxml2, which ends a comment at the first `-->`
+/// and accepts `--` inside it. The stock gz-sim `empty.sdf` has such a
+/// comment (#337). A comment that never ends stays refused, as in Gazebo.
+#[test]
+fn a_comment_with_double_hyphens_passes_as_in_gazebo() {
+    let root = std::env::temp_dir().join(format!("rosm-world-comment-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("commented.sdf");
+    fs::write(
+        &path,
+        "<?xml version=\"1.0\" ?>\n<!--\n  gz service -s /world/w/create \\\n--reqtype a \\\n--timeout 300 --->\n<sdf version='1.9'><world name='w'><model name='m'><pose>1 0 0 0 0 0</pose></model><!-- a -- b --></world></sdf>",
+    )
+    .unwrap();
+    let world = rosm_runtime::world::describe(&path, Some("w"), None, vec![]).unwrap();
+    assert_eq!(world.initial_state[0].name, "m");
+    fs::write(
+        &path,
+        "<?xml version=\"1.0\" ?>\n<!-- never closed\n<sdf version='1.9'><world name='w'/></sdf>",
+    )
+    .unwrap();
+    assert!(
+        rosm_runtime::world::describe(&path, None, None, vec![])
+            .unwrap_err()
+            .starts_with("invalid SDF")
+    );
+    fs::remove_dir_all(root).unwrap();
+}

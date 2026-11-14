@@ -988,8 +988,8 @@ for line in sys.stdin:
 
 /// A confirmed reset reads `resetting, generation 1 → 2` until the
 /// coordinator reports the world paused at zero on the next generation, then
-/// `reset, paused at 0.000 s, generation 2`. The generation is the run's, as
-/// the protocol identity carries it (#147).
+/// `reset, paused`; the clock chip shows 0.000 s and the Scene chip the generation, the
+/// run's, as the protocol identity carries it (#147, #350).
 #[test]
 fn a_confirmed_reset_reads_resetting_until_observed_paused_at_zero_on_the_next_generation() {
     use rosm_workbench::backend::{Command, Controller, Startup};
@@ -1038,11 +1038,16 @@ for line in sys.stdin:
         );
         thread::sleep(Duration::from_millis(5));
     };
-    wait("paused at 4.200 s, observed");
+    wait("paused");
+    // The time moved to the clock chip (#361); the world still reports it.
+    let scene = controller.snapshot().scene.expect("the open simulation");
+    assert_eq!(scene["world"]["simulation_ns"], 4_200_000_000_u64);
     controller.send(Command::Reset);
     assert_eq!(wait("resetting, generation 1 → 2").tone, Tone::Amber);
-    wait("reset, paused at 0.000 s, generation 2");
+    wait("reset, paused");
     assert_eq!(controller.snapshot().world, World::Paused);
+    let scene = controller.snapshot().scene.clone().unwrap();
+    assert_eq!(scene["identity"]["run"]["generation"], 2);
     drop(controller);
 }
 
@@ -3016,6 +3021,25 @@ fn a_coordinator_refusal_before_ready_shows_its_reason() {
     assert!(state.log.iter().any(|line| line.text == reason));
     drop(controller);
     fs::remove_dir_all(root).unwrap();
+}
+
+/// Opening a simulation shows the Scene in the first pane, whichever view
+/// was shown before (#355).
+#[test]
+fn opening_a_simulation_shows_the_scene() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| state.simulation_open());
+    assert_eq!(state.view, View::Scene);
+    drop(controller);
+    // A worker may still write its evidence after the drop; the cleanup is best effort.
+    let _ = fs::remove_dir_all(root);
 }
 
 /// With a simulation open, Start program starts the built program through

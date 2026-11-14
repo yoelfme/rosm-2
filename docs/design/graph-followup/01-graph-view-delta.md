@@ -31,7 +31,7 @@ Edges: one overlay drawn with the `canvas` element under the boxes. 1.2 px `#6a7
 
 Scope: `Around the selection` draws the selected node (or the selected topic's publisher and subscribers), its topics and their other endpoints, and nothing else. `All topics` draws the domain. `/rosout` and `/parameter_events` are hidden in both unless shown. The topics not drawn are named in the selection strip's header line with a `Show all topics` action.
 
-Zoom: 50% to 200% in 25% steps via `−` and `+`; `Fit` picks the largest zoom from 50% to 100% that shows the whole drawing and scrolls to the top-left (owner decision, #174); the diagram opens fitted whenever the selection or the scope changes; pinch and Cmd-wheel also zoom; plain wheel pans. The percentage is shown between the buttons.
+Zoom: 25% (#350) to 200% in 25% steps via `−` and `+`; `Fit` picks the largest zoom from 75% (#358: node names stay at 9 px or more) to 100% that shows the whole drawing, so a larger drawing scrolls, and scrolls to the top-left (owner decision, #174). Since #358 the fsm demo around `/ros_gz_bridge` scrolls at 1280 and 1440: the whole-drawing rule of #174 yields to readable names; the diagram opens fitted whenever the selection or the scope changes; pinch and Cmd-wheel also zoom; plain wheel pans. The percentage is shown between the buttons.
 
 ## 3. Highlight rule (new)
 
@@ -78,7 +78,7 @@ Selecting a topic returns the Inspector to topic mode (unchanged).
 
 1. With `/fsm_demo_node` selected, exactly three edges are amber (`/cmd_vel` out, `/scan` in, `/clock` in), `/ros_gz_bridge` and `/robot_state_publisher` are at 35%, and the Inspector shows the node's Data flow with those three topics.
 2. With `/clock` selected, its three edges are amber and all three nodes are at full opacity.
-3. Zoom from 50% to 200% keeps the frame's size; the drawing scrolls; `Fit` fits the drawing to the frame, at most 100%, and scrolls to the top-left (#174).
+3. Zoom from 25% (#350) to 200% keeps the frame's size; the drawing scrolls; `Fit` fits the drawing to the frame, from 75% (#358) to 100%, and scrolls to the top-left (#174).
 4. The legend has the five lines above and nothing else; it is closed by default.
 5. The strip is present whenever the Graph view is, 150 px high, hairline above. With `/ros_gz_bridge` selected it lists six published topics in the first column and `/cmd_vel` in the second; with `/clock` selected it lists `/ros_gz_bridge` under Published by and both receivers under Received by. No item overflows its column at 1280 px window width; a longer list scrolls inside the strip without moving the diagram; the diagram frame is taller than 330 px at 1440×900.
 6. Every tag in the four places has the same geometry; `owned` and `external` differ by border and text color only.

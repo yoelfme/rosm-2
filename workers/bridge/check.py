@@ -240,7 +240,7 @@ try:
     entry=json.loads(line)
     if entry['kind']=='request':
      opened[entry['value']['request_id']]=entry['monotonic_ns']
-     if role=='ros':carried[entry['value']['request_id']]=[q['stamp_ns'] for q in entry['value']['arguments']['packets'] if q['mapping']=='image']
+     if role=='ros':carried[entry['value']['request_id']]=entry['value']['arguments']['packets']['image_stamps']  # journal summary (#364)
     elif entry['kind']=='event' and entry['value']['event'].get('type')=='completed':closed[entry['value']['event']['request_id']]=entry['monotonic_ns']
    return opened,closed
   harmonic_opened,_=exchanges('harmonic');ros_opened,ros_closed=exchanges('ros')

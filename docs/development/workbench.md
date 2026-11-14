@@ -23,8 +23,10 @@ Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts th
 selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
 simulation is open and not started; Close simulation in the Simulation group closes it, started or not. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
-The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
-run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
+The Help menu also lists Keyboard shortcuts and About ROSM-2. Keyboard shortcuts opens an in-window modal with a search
+field and the shortcuts by area; the search matches the area, the keys and the action (#355). Cmd-Option-I toggles the Inspector, Cmd-Option-O toggles the
+run output, Cmd-0 toggles the sidebar and Cmd-\ opens or closes the split view (see [Layout](#layout)). Cmd-1 to Cmd-5 select
+Packages, Graph, Scene, Runs and Recordings in the pane that has focus, with the swap rule of the view tabs. Tab/Shift-Tab navigate controls; Return/Space
 activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
@@ -919,6 +921,10 @@ and is refused with `An owned operation is already active` while one is, so
 the overlay the program imports is never rebuilt under it. Close simulation
 shows while the simulation is open and no program, build or install runs.
 
+The button reads `Start program` only. In the rows below, the text after the
+comma is the disabled reason: the button shows it on hover and VoiceOver
+reads it as the button's value (#353).
+
 | Text | Shown when |
 | --- | --- |
 | Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
@@ -1028,20 +1034,26 @@ for the current state. The menus are set again after each toggle, so the labels
 follow the state.
 
 Each region has a toggle button whose label carries the state. The inspector
-header holds the button "Hide inspector". A collapsed inspector is not painted
-at all, so the tab row ends with the button "Show inspector". The run output
+header holds the button "Hide Inspector". A collapsed inspector is not painted
+at all, so the tab row ends with the button "Show Inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
 output keeps its one-line header with the title, the tabs, the run selector, the
-Filter and the button, and drops the log list. The inline diagnostic band does not collapse.
+Filter and the button, and drops the log list. The fault banner does not collapse.
+It is one amber line at the free end of the first pane's view strip, so the
+layout does not move when it shows (#353). It shows the first sentence
+(`first_sentence`) of the first diagnostic, with "Details", which shows the
+full text of each diagnostic at the top of the inspector, and "Open journal"
+when the text names a supervisor journal (`journal_path`).
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
-as amber static text nodes whose label is the shown text (#107): the published
+as amber static text nodes whose label is the full text (#107): the published
 diagnostic has the id `banner`, the bridge fault the id `bridge-banner` and
 the settings diagnostic the id `settings-banner`, so a screen reader reads the
 banner. The bridge fault line (#258, `WorkbenchState::bridge_fault`) comes
 from the bridge status while it is `faulted`, not from the published
 diagnostic that each later operation replaces, so it stays until a stop, a
 reset or a new open replaces the status. A new fault is also written once to
-the Workbench log under `bridge`. Under the banner, one
+the Workbench log under `bridge`. At the top of the Simulation tab of the
+bottom pane (#353), one
 muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
 ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
 leases from the bridge status, such as
@@ -1052,6 +1064,31 @@ fault itself stays in the `bridge-banner` line as `Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
+
+The left sidebar collapses too (#351): Cmd-0 and the View menu item "Hide
+Sidebar" or "Show Sidebar" toggle it, and a collapsed sidebar leaves no gap.
+Three splitters resize the regions: the right edge of the sidebar (180 to
+480 px), the left edge of the inspector (240 to 560 px) and the top edge of
+the bottom pane (120 px to 60 % of the window height). Each one is a 4 px hit
+area with a resize cursor. A press on a splitter never reaches the view under
+it, so a drag across the Scene never moves the camera. A double-click sets the
+drawn size again.
+
+The split view is optional (#351). The default is one pane. Cmd-\ and the View
+menu item "Split Right" open a second pane to the right of the first, with its
+own view strip; it opens on Graph when the first pane shows Scene and on Scene
+in all other cases. Cmd-\ again, "Close Split" or the strip's "Close split"
+button go back to one pane. Cmd-\ and the menu keep the view of the pane that
+has focus (the pane of the last click); the button keeps the first pane. One
+view shows in one pane only: selecting the other pane's view swaps the two
+views, also when the backend selects the view of the first pane (Graph for a
+new workspace, Scene for a new simulation). A splitter between the panes keeps
+each at least 320 px wide, and a double-click sets 50/50. The inspector follows
+the pane that has focus, and the scene renders while either pane shows Scene.
+
+`Layout` keeps each size, each collapsed state, the second pane's view and the
+ratio for each workspace. The first pane's view is the published view, which
+the backend sets when a workspace or a simulation opens.
 
 The Scene viewport fills the center view under its tab strip, so it takes the
 freed width and height, and the banner and bridge status rows above the tabs
@@ -1078,9 +1115,11 @@ file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
 absolute workspace root to its layout fields, since #91 an optional
 `arguments` map (see [Arguments field](#arguments-field)), and since #98 an
-optional `selection` entry (see [Selection entry](#selection-entry)); a file
-without the map reads as empty text, a file without the entry reads as no
-selection, and the version stays `1`.
+optional `selection` entry (see [Selection entry](#selection-entry)), and
+since #335 an optional `evaluations` map from each launch file path to its
+digest when the user chose to evaluate it; a file without the map reads as
+empty text, a file without the entry reads as no selection, a file without
+`evaluations` asks again, and the version stays `1`.
 `crates/rosm-workbench/src/settings.rs` holds the store with one read and
 one write per workspace and value, and each write keeps the other values of
 the root. The file is written after each toggle while a workspace is open. It
@@ -1489,12 +1528,24 @@ cameras. Camera input that arrives faster than the scene worker reads it is
 merged, not dropped: orbit and pan steps add, zoom amounts add, and a resize
 replaces the one before it (#259). Once the scene worker is gone, the first camera command logs
 `Scene disconnected; camera commands are dropped` in the Workbench tab and later
-ones are dropped silently (#182). The Scene view's status line counts the frames
-and appends the worker's diagnostics (#183), counted and named, as `scene.md`
-lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
-The run record stores the last list as `scene_diagnostics`, also after the
-simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
-picks the presented frame, and entity controls focus the application camera.
+ones are dropped silently (#182). The Scene view's frame chip reads `{presented}/{produced} fps` for the last
+second in mono, amber below 90 %; its tooltip and VoiceOver value keep the
+sentence `Frames from the visualization worker; presented {p} of {n} this second`
+(#352). The worker's diagnostics (#183) show as a separate amber chip
+`{n} not rendered`; a click lists them, as `scene.md` names them, in the
+inspector. The run record stores the last list as `scene_diagnostics`, also
+after the simulation stopped. The camera toolbar has Orbit and Pan, the left
+button's drag modes (Orbit by default), then Top-down, Follow, Select robot and
+Reset camera. Middle-drag and Shift-drag always pan, scroll or +/− zooms, arrow
+keys orbit, Shift+arrow keys pan, and right-click picks the presented frame.
+The scene thread turns each orbit step into an absolute `look` (yaw and pitch),
+and the worker keeps the pitch between 5 and 89 degrees and the orbit target on
+or above the ground, so the camera never goes below the ground plane. The axis
+gizmo draws X red, Y green and Z blue from that direction; a click on an axis
+end looks along it from its positive side, and the centre is Top-down. A hint
+names the gestures until the first camera move in the workspace, and `Layout`
+keeps that it was seen. The worker draws a 1 m grid on the ground. Entity
+controls focus the application camera.
 Select robot focuses the selected entity, or else the first model the
 simulation configuration's `models` spawns, or else the first model with two
 or more links, so a ground plane or a circuit is never taken for the robot; with
@@ -1517,7 +1568,8 @@ the converter of `rosm2 sim from-launch`, with the last Build
 stops, a dialog "The text reader cannot read this launch file" shows its
 sentence and the button "Run the launch file to read it", which evaluates
 the file as `--evaluate` does. The window remembers that choice for the file
-until its digest changes, for the window session. The run record keeps
+until its digest changes, in the settings file, so the choice holds after a
+restart (#335). The run record keeps
 `simulation.sim.yaml`, the robot descriptions beside it and
 `conversion-report.txt`; the report also goes to the Workbench tab. Nothing
 is written into the workspace.

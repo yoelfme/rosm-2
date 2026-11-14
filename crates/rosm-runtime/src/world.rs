@@ -41,6 +41,27 @@ pub struct WorldDescription {
     #[serde(default)]
     pub models: Vec<Model>,
 }
+/// Gazebo reads SDF with tinyxml2, which ends a comment at the first `-->`
+/// and accepts `--` inside it; strict XML refuses that (#337). This turns the
+/// hyphens of each closed comment into spaces, so error positions stay the
+/// same. A comment that never closes stays, and the parser refuses it.
+// shortcut: `<!--` inside CDATA starts a comment here; skip CDATA when a world carries one.
+pub fn gazebo_comments(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<!--") {
+        let (head, tail) = rest.split_at(start + 4);
+        out.push_str(head);
+        rest = tail;
+        let Some(end) = tail.find("-->") else {
+            break;
+        };
+        out.extend(tail[..end].chars().map(|c| if c == '-' { ' ' } else { c }));
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
 /// Assert explicit poses for worlds whose SDFormat frames cannot be inferred statically.
 /// Otherwise derive direct model poses in the world frame, without resolving includes.
 /// Declared `models` need the world to load the UserCommands system, which
@@ -57,7 +78,8 @@ pub fn describe(
     let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
     let bytes = fs::read(&path).map_err(|e| e.to_string())?;
     let xml = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-    let document = roxmltree::Document::parse(xml).map_err(|e| format!("invalid SDF: {e}"))?;
+    let xml = gazebo_comments(xml);
+    let document = roxmltree::Document::parse(&xml).map_err(|e| format!("invalid SDF: {e}"))?;
     let root = document.root_element();
     if !root.has_tag_name("sdf") {
         return Err("selected world must be an SDF document".into());

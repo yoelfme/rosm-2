@@ -34,18 +34,53 @@ pub struct SceneConfig {
     pub resource_paths: Vec<PathBuf>,
 }
 /// `Follow` moves the camera with the entity each frame; `None` stops (#248).
+/// `Look` turns the camera around its orbit target to an absolute yaw and
+/// pitch (positive looks down) in radians; the worker keeps the pitch
+/// between 5 and 89 degrees (#352). `Theme` paints the ground grid, the
+/// background and the world's ground planes, each as red, green and blue
+/// from 0 to 1 (#356, #359).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CameraCommand {
-    Orbit { x: f64, y: f64 },
-    Pan { x: f64, y: f64 },
-    Zoom { amount: f64 },
-    Focus { entity: u64 },
-    Pick { x: f64, y: f64, sequence: u64 },
-    Resize { width: u32, height: u32 },
-    Visible { visible: bool },
+    Orbit {
+        x: f64,
+        y: f64,
+    },
+    Look {
+        yaw: f64,
+        pitch: f64,
+    },
+    Pan {
+        x: f64,
+        y: f64,
+    },
+    Zoom {
+        amount: f64,
+    },
+    Focus {
+        entity: u64,
+    },
+    Pick {
+        x: f64,
+        y: f64,
+        sequence: u64,
+    },
+    Resize {
+        width: u32,
+        height: u32,
+    },
+    Visible {
+        visible: bool,
+    },
     ResetCamera,
-    Follow { entity: Option<u64> },
+    Follow {
+        entity: Option<u64>,
+    },
+    Theme {
+        grid: [f64; 3],
+        sky: [f64; 3],
+        ground: [f64; 3],
+    },
 }
 
 /// The three-slot ring of POSIX shared memory the consumer creates and maps
@@ -297,6 +332,10 @@ impl SceneSession {
             self.size_generation = generation;
         }
         Ok(detail)
+    }
+    /// Draw the Scene overlays (#354): each layer's world points and colour.
+    pub fn overlay(&mut self, layers: Value) -> Result<Value> {
+        self.worker.request("overlay", layers)
     }
     pub fn scene(&mut self) -> Result<Value> {
         self.worker.request("scene", json!({}))

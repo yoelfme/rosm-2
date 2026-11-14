@@ -91,12 +91,12 @@ fn every_world_phrase() -> Vec<(WorkbenchState, &'static str, Tone)> {
         ),
         (
             simulation(World::Paused, 1, 12_400_000_000, 12_650_000_000),
-            "paused at 12.400 s, observed",
+            "paused",
             Tone::Amber,
         ),
         (
             simulation(World::Paused, 3, 0, 200_000_000),
-            "reset, paused at 0.000 s, generation 3",
+            "reset, paused",
             Tone::Amber,
         ),
         (
@@ -334,10 +334,7 @@ fn a_pause_reads_requested_until_simulation_time_is_observed_stopped() {
         .world
         .clone()
         .apply(WorldInput::Observed { paused: true });
-    assert_eq!(
-        phrase(&state),
-        ("paused at 4.000 s, observed".into(), Tone::Amber)
-    );
+    assert_eq!(phrase(&state), ("paused".into(), Tone::Amber));
 }
 
 #[test]

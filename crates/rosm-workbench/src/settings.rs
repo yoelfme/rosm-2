@@ -3,8 +3,9 @@
 //! file lives in the application support directory under the user's Library
 //! and is never written inside a workspace. One versioned JSON file maps each
 //! canonical absolute workspace root to its layout, per program to the
-//! remembered arguments text (#91), and to the window's current runtime
-//! selection while a window shows that workspace (#98).
+//! remembered arguments text (#91), to the window's current runtime
+//! selection while a window shows that workspace (#98), and per launch file
+//! to its digest when the user chose to evaluate it (#335).
 use crate::{
     layout::Layout,
     state::{ProgramIdentity, split_arguments},
@@ -25,6 +26,42 @@ struct SettingsFile {
     version: u64,
     #[serde(default)]
     workspaces: BTreeMap<String, WorkspaceSettings>,
+    /// The View → Appearance choice, for the whole application (#356).
+    #[serde(default)]
+    appearance: Appearance,
+}
+
+/// View → Appearance (#356): follow macOS, or keep one palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    pub const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+
+    /// True when the window paints the light palette, given whether macOS
+    /// shows a light appearance now.
+    pub fn is_light(self, system_is_light: bool) -> bool {
+        match self {
+            Appearance::System => system_is_light,
+            Appearance::Light => true,
+            Appearance::Dark => false,
+        }
+    }
+
+    /// The menu item text.
+    pub fn label(self) -> &'static str {
+        match self {
+            Appearance::System => "System",
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+        }
+    }
 }
 
 /// What the file remembers for one workspace root. The layout fields sit
@@ -42,6 +79,10 @@ struct WorkspaceSettings {
     /// reads it for the workspace that contains its current directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection: Option<PathBuf>,
+    /// The launch files the user chose to evaluate (spec #320 Q10), each with
+    /// its digest at that moment: the choice holds until the file changes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    evaluations: BTreeMap<String, String>,
 }
 
 /// One write the selection entry tracker asks for (#98).
@@ -256,6 +297,45 @@ impl SettingsStore {
         self.save(file)
     }
 
+    /// The View → Appearance choice, or System when the file is absent.
+    pub fn read_appearance(&self) -> Result<Appearance, String> {
+        Ok(self.load()?.appearance)
+    }
+
+    /// Remember the View → Appearance choice. Every workspace is kept.
+    pub fn write_appearance(&self, appearance: Appearance) -> Result<(), String> {
+        let mut file = self.load()?;
+        file.appearance = appearance;
+        self.save(file)
+    }
+
+    /// Remember that the user chose to evaluate the launch `file` under
+    /// `workspace_root`, with the file's digest now (#335).
+    pub fn approve_evaluation(&self, workspace_root: &Path, file: &Path) -> Result<(), String> {
+        let digest = rosm_runtime::evidence::digest_file(file).map_err(|e| e.to_string())?;
+        let mut file_settings = self.load()?;
+        file_settings
+            .workspaces
+            .entry(key(workspace_root))
+            .or_default()
+            .evaluations
+            .insert(key(file), digest);
+        self.save(file_settings)
+    }
+
+    /// Whether the user chose to evaluate the launch `file` under
+    /// `workspace_root` and the file has not changed since (#335).
+    pub fn evaluation_approved(&self, workspace_root: &Path, file: &Path) -> Result<bool, String> {
+        let settings = self.load()?;
+        Ok(settings
+            .workspaces
+            .get(&key(workspace_root))
+            .and_then(|workspace| workspace.evaluations.get(&key(file)))
+            .is_some_and(|digest| {
+                rosm_runtime::evidence::digest_file(file).is_ok_and(|now| now == *digest)
+            }))
+    }
+
     /// Remember `layout` for `workspace_root`. The file is read first so other
     /// roots are kept, and it is replaced atomically. A file that cannot be
     /// read is left in place and the write is an error.
@@ -291,7 +371,7 @@ impl SettingsStore {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(SettingsFile {
                     version: SETTINGS_VERSION,
-                    workspaces: BTreeMap::new(),
+                    ..SettingsFile::default()
                 });
             }
             Err(error) => return Err(self.describe(error)),

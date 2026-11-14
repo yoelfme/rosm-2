@@ -2279,6 +2279,7 @@ impl<'a> Reader<'a> {
         converted: &mut Vec<String>,
     ) -> Option<Vec<InitialPose>> {
         let text = text?;
+        let text = rosm_runtime::world::gazebo_comments(&text);
         let document = roxmltree::Document::parse(&text).ok()?;
         let world_element = document
             .root_element()
@@ -2324,6 +2325,7 @@ impl<'a> Reader<'a> {
                             .find(|n| n.has_tag_name("sdf"))?
                             .text()?;
                         let sdf = fs::read_to_string(folder.join(model).join(file.trim())).ok()?;
+                        let sdf = rosm_runtime::world::gazebo_comments(&sdf);
                         let sdf = roxmltree::Document::parse(&sdf).ok()?;
                         sdf.descendants()
                             .find(|n| n.has_tag_name("model"))?
