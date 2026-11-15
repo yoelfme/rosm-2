@@ -29,7 +29,8 @@ map them to the simulation configuration v2 of
   (`MAX_MAPPINGS`, `crates/rosm-bridge/src/lib.rs` line 46). Each mapping has
   `id`, `kind`, `gz_topic`, `ros_topic`, `frame_id`, optional `child_frame_id`,
   `entity`, optional `bulk` and `qos {reliability, depth}` (lib.rs lines 89–105).
-  Depth is 1 to 64 (`QUEUE_DEPTH`, lib.rs).
+  Depth is 1 to 64 (`QUEUE_DEPTH`, lib.rs). Note (2026-11-19, #369): the
+  limit is now 32 mappings; the 16 in these notes is historical.
 - The nine kinds (`MappingKind`, lib.rs lines 8–25) and their message pairs
   (`docs/development/bridge.md` lines 21–29):
 

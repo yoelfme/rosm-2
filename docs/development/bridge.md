@@ -48,9 +48,10 @@ launch-file corpus (`docs/research/launch-to-simulation-corpus.md`, section
 4): `int32` is ROS → Gazebo, like 8 of the 9 corpus entries; `int32_to_ros`
 carries the ninth, Gazebo → ROS (#330). The converter takes the kind of the
 entry's direction. In C21 the ninth entry (`/hmi/buttons/_set`) gets
-`int32_to_ros`, but the bridge is already at its 16 mappings, so the entry is
-skipped with that reason. The Create 3 include of C21 has one more Gazebo →
-ROS Int32 (`/create3_buttons`), which is now mapped. A bidirectional Int32
+`int32_to_ros`. The Create 3 include of C21 has one more Gazebo → ROS Int32
+(`/create3_buttons`). Both are mapped: in the real environment C21 converts
+to 31 mappings, and a bridge takes up to 32 (#369). Before #369 the limit was
+16, and 15 entries of C21, `/hmi/buttons/_set` among them, were skipped. A bidirectional Int32
 entry gets one mapping, `int32`, because a topic has one mapping.
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
@@ -83,7 +84,7 @@ exchange check accepts (it requires increasing sequences, not consecutive
 ones). A bulk descriptor that a full queue drops frees its ring buffer at
 once: it never reached the ROS side. Every ROS → Gazebo kind (`twist`, `twist_stamped`, `int32`,
 `string`) requires reliable delivery. Each exchange carries at most 16
-small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
+small scalar messages and 64 KiB. At most 32 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. A bulk kind's samples do
 not pass through the JSON exchange: they take the bulk ring below, and only
 their descriptors ride the exchange. Depth images, arbitrary ROS
@@ -253,11 +254,16 @@ rates table.
 | messages per exchange | 16 | `MAX_BATCH` in `workers/bridge/common.py`, the native's batch bound |
 | bytes per line | 65536 | `MAX_LINE` in `workers/bridge/common.py` (both adapters) and the native's line bound; a longer frame is refused |
 | pump sleep | 5 ms | `PUMP_SLEEP_MS` in `crates/rosm-bridge/src/session.rs` |
-| mappings | 16 | `MappingSet::validate` (`MAX_MAPPINGS`) |
+| mappings | 32 | `MappingSet::validate` (`MAX_MAPPINGS`) |
 | queue depth per mapping | 1–64 | `MappingSet::validate` (`QUEUE_DEPTH`); the native queue has the same capacity |
 
 The native drains its queues round-robin, one message per non-empty mapping
-per pass, until the exchange holds 16. A best-effort mapping whose source
+per pass, until the exchange holds 16. The messages per exchange stay at 16
+when a set has more than 16 mappings (#369): the 64 KiB line bounds the
+exchange, and the counters of every mapping share that line. Each exchange
+starts its passes at the first mapping (the native in mapping-id order, the
+ROS adapter in set order), so with more than 16 non-empty queues the later
+mappings wait for a later exchange and can drop at their depth. A best-effort mapping whose source
 outruns its share drops its oldest messages and counts them; that drop is the
 design for a 1 kHz source, not an overflow. A reliable mapping whose queue
 fills drops its oldest message too, counted and logged (#311). "No overflow"

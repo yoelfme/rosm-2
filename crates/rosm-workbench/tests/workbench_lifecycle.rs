@@ -5229,7 +5229,10 @@ fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text(
     configuration["bridge"] = serde_json::json!({"version":1,"mappings":[]});
     assert_eq!(
         refused_open(&root, &configuration, Some(root.join("bridge-native"))),
-        "Bridge mappings refused: unsupported mapping version or count (1..16)"
+        format!(
+            "Bridge mappings refused: unsupported mapping version or count (1..{})",
+            rosm_bridge::MAX_MAPPINGS
+        )
     );
     let mut invalid = clock_bridge();
     invalid["mappings"][0]["kind"] = serde_json::json!("point_cloud");

@@ -112,8 +112,8 @@ The refused parts in the real environment are these. Each line is in the report 
 | C17 | --evaluate | converted with warnings (0 dropped, 0 skipped, 2 refused) | `turtlebot3_gazebo/robot_state_publisher.launch.py`: upstream file at the pinned commit |
 | C18 | --evaluate | converted with warnings (4 dropped, 0 skipped, 1 refused) | `turtlebot3_gazebo/turtlebot3_dqn_stage1.launch.py`: upstream file at the pinned commit |
 | C19 | text | converted with warnings (4 dropped, 0 skipped, 0 refused) | `turtlebot4_gz_bringup/sim.launch.py`: upstream file at the pinned commit |
-| C20 | --evaluate | converted with warnings (28 dropped, 17 skipped, 2 refused) | `turtlebot4_gz_bringup/turtlebot4_spawn.launch.py`: upstream file at the pinned commit |
-| C21 | --evaluate | converted with warnings (11 dropped, 17 skipped, 1 refused) | `turtlebot4_gz_bringup/ros_gz_bridge.launch.py`: upstream file at the pinned commit |
+| C20 | --evaluate | converted with warnings (28 dropped, 2 skipped, 2 refused) | `turtlebot4_gz_bringup/turtlebot4_spawn.launch.py`: upstream file at the pinned commit |
+| C21 | --evaluate | converted with warnings (11 dropped, 2 skipped, 1 refused) | `turtlebot4_gz_bringup/ros_gz_bridge.launch.py`: upstream file at the pinned commit |
 | C22 | text | converted with warnings (0 dropped, 0 skipped, 1 refused) | `nav2_minimal_tb3_sim/spawn_tb3.launch.py`: upstream file at the pinned commit |
 | C23 | --evaluate | converted with warnings (9 dropped, 0 skipped, 1 refused) | `nav2_minimal_tb4_sim/simulation.launch.py`: upstream file at the pinned commit |
 | C24 | text | converted with warnings (0 dropped, 0 skipped, 2 refused) | `nav2_minimal_tb4_sim/spawn_tb4.launch.py`: upstream file at the pinned commit |
