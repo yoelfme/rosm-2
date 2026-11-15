@@ -118,8 +118,10 @@ struct Captured<R> {
 impl<R: Read> Read for Captured<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         let count = self.reader.read(bytes)?;
-        if let Some(capture) = self.capture.as_mut() {
-            capture.record(&bytes[..count])?;
+        // Diagnostics are best effort: a capture error ends the capture, never the pipe (#370).
+        if let Some(Err(error)) = self.capture.as_mut().map(|c| c.record(&bytes[..count])) {
+            eprintln!("diagnostic capture stopped: {error}");
+            self.capture = None;
         }
         Ok(count)
     }
@@ -836,24 +838,16 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
     }
     ownership.save(directory)?;
     drop(ownership_guard);
-    let mut stderr = child.stderr.take().ok_or("missing worker stderr")?;
-    let mut stderr_capture = Capture::new(directory, "stderr", &spec, child.id())?;
+    let mut stderr = Captured {
+        reader: child.stderr.take().ok_or("missing worker stderr")?,
+        capture: Some(Capture::new(directory, "stderr", &spec, child.id())?),
+    };
     let (stderr_done, stderr_finished) = mpsc::channel();
     thread::spawn(move || {
-        let result = (|| -> io::Result<()> {
-            let mut bytes = [0; 8192];
-            loop {
-                let count = stderr.read(&mut bytes)?;
-                stderr_capture.record(&bytes[..count])?;
-                if count == 0 {
-                    return Ok(());
-                }
-            }
-        })();
-        if let Err(error) = result {
+        if let Err(error) = io::copy(&mut stderr, &mut io::sink()) {
             eprintln!("stderr capture: {error}");
         }
-        drop(stderr_capture);
+        drop(stderr);
         let _ = stderr_done.send(());
     });
     let to_worker = output(child.stdin.take().ok_or("missing worker input")?);
@@ -1607,5 +1601,34 @@ mod journal_tests {
         assert!(logged.get("ranges").is_none());
         // The evidence checker reads every event row back as an envelope.
         serde_json::from_value::<EventEnvelope>(row).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    /// A diagnostics write error must not end the pipe it records (#370).
+    #[test]
+    fn a_capture_write_error_does_not_end_the_read() {
+        let directory = std::env::temp_dir().join(format!("rosm-capture-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let spec: LaunchSpec = serde_json::from_value(serde_json::json!({
+            "identity": {"context_id":"c","context_generation":1,"run":{"id":"r","generation":1}},
+            "role": "bridge_harmonic", "required_operations": ["exchange"],
+            "executable": "/bin/true", "args": [], "cwd": "/", "environment": {},
+            "runtime_lock_sha256": "a".repeat(64), "closure": "ros"
+        }))
+        .unwrap();
+        let capture = Capture::new(&directory, "stdout", &spec, process::id()).unwrap();
+        // The status file can no longer be saved: every snapshot fails with ENOENT.
+        fs::remove_dir_all(&directory).unwrap();
+        let mut reader = BufReader::new(Captured {
+            reader: io::Cursor::new(b"{\"a\":1}\n{\"b\":2}\n".to_vec()),
+            capture: Some(capture),
+        });
+        assert_eq!(read_frame(&mut reader).unwrap().unwrap(), b"{\"a\":1}\n");
+        assert_eq!(read_frame(&mut reader).unwrap().unwrap(), b"{\"b\":2}\n");
+        assert_eq!(read_frame(&mut reader).unwrap(), None);
     }
 }
