@@ -723,3 +723,15 @@ fn cmd_period_stops_a_started_run_while_a_past_run_is_selected() {
     // A selected past run keeps Close simulation and hides Stop owned run.
     assert_eq!(stop_controls(&opened), (false, true, false));
 }
+
+/// A v3 `obstacles.sim.yaml` reads `obstacles` like v2 `obstacles.json`, in
+/// the window phrase and the Runs table, not `obstacles.sim` (#367).
+#[test]
+fn a_sim_yaml_configuration_reads_like_its_json_twin() {
+    for path in ["/ws/worlds/obstacles.json", "/ws/worlds/obstacles.sim.yaml"] {
+        let mut state = simulation(World::Starting, 1, 0, 0);
+        state.runs[0]["configuration"] = json!(path);
+        assert_eq!(phrase(&state).0, "opening obstacles", "{path}");
+        assert_eq!(state.run_rows()[0].program, "obstacles", "{path}");
+    }
+}
