@@ -336,3 +336,21 @@ fn camera_info_nav_sat_fix_and_point_cloud2_are_gazebo_to_ros_sensors() {
     without_bulk["bulk"] = serde_json::Value::Null;
     assert!(refusal(without_bulk).unwrap().contains("bulk"));
 }
+
+/// A bridge takes up to 32 mappings (#369): C21 has 17 that the converter
+/// can map. A 33rd is refused with the count in the sentence.
+#[test]
+fn a_set_of_32_mappings_is_accepted_and_33_are_refused() {
+    let set = |count: usize| {
+        let mappings: Vec<_> = (0..count)
+            .map(|n| json!({"id":format!("m{n}"),"kind":"int32_to_ros","gz_topic":format!("/gz/{n}"),"ros_topic":format!("/ros/{n}"),
+                "frame_id":null,"entity":null,"qos":{"reliability":"reliable","depth":10}}))
+            .collect();
+        serde_json::from_value::<MappingSet>(json!({"version":1,"mappings":mappings})).unwrap()
+    };
+    set(32).validate().unwrap();
+    assert_eq!(
+        set(33).validate().unwrap_err().to_string(),
+        "unsupported mapping version or count (1..32)"
+    );
+}

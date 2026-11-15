@@ -81,7 +81,7 @@ impl MappingKind {
 }
 /// Mappings per set and the queue depth of each, the limits table of
 /// docs/development/bridge.md's exchange budget (#212).
-pub const MAX_MAPPINGS: usize = 16;
+pub const MAX_MAPPINGS: usize = 32;
 pub const QUEUE_DEPTH: std::ops::RangeInclusive<u16> = 1..=64;
 /// The ring of a bulk mapping (#213, spec #184): `buffers` leased buffers of
 /// `max_bytes` each, in POSIX shared memory the session creates. The limits
