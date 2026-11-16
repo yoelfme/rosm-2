@@ -141,7 +141,7 @@ A JSON file with version 3 is refused:
 `rosm_runtime::reset::read_value`. The run ID of `lab.sim.yaml` starts with
 `lab.sim`.
 
-The reader is serde-saphyr `=2.1.0`. All serde-saphyr calls are in
+The reader is serde-saphyr `=2.2.0`. All serde-saphyr calls are in
 `crates/rosm-runtime/src/simulation_v3.rs`. The reader options are
 `strict_booleans`, `reject_unsupported_tags`, `reject_tagged_field_names`,
 duplicate keys refused (`DuplicateKeyPolicy::Error`) and merge keys refused

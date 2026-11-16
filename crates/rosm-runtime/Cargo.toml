@@ -14,7 +14,7 @@ libc.workspace = true
 sha2.workspace = true
 roxmltree = "=0.20.0"
 schemars = "=1.2.3"
-serde-saphyr = "=2.1.0"
+serde-saphyr = "=2.2.0"
 
 [[bin]]
 name = "rosm-supervisor"
