@@ -40,8 +40,8 @@ at `~/fsm-demo-validation-2026-11-02`. This README writes `~/ros2-fsm-demo`.
 
 ### 1. Copy the folder
 
-Copy this folder to the place the environment will live. This machine uses
-`/Users/yoel/ros2-fsm-demo`:
+Copy this folder to the place the environment will live. This guide uses
+`~/ros2-fsm-demo`:
 
 ```sh
 cp -R examples/fsm-demo ~/ros2-fsm-demo

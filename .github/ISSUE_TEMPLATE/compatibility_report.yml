@@ -1,0 +1,38 @@
+name: Compatibility report
+description: A ROS package, launch file or tutorial does not work in ROSM-2 as it does in ROS 2 Jazzy.
+labels: [compatibility]
+body:
+  - type: input
+    id: package
+    attributes:
+      label: Package or tutorial
+      description: The name and a link to its source, with the commit or version.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Behavior in ROS 2 Jazzy
+      description: What the package does in an ordinary ROS 2 Jazzy installation.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Behavior in ROSM-2
+      description: What happens in ROSM-2. Give the steps, the control you used and the output.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Workspace environment
+      description: Paste the workspace's `pixi.toml`, or attach it.
+      render: toml
+  - type: input
+    id: commit
+    attributes:
+      label: ROSM-2 commit and macOS version
+      placeholder: 2784d91, macOS 15.2
+    validations:
+      required: true
