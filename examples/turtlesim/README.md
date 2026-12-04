@@ -26,15 +26,16 @@ and the window installs, builds and runs against that environment.
 
 ## 2. Make the workspace
 
-Copy this folder to the place the workspace will live. This machine uses
-`/Users/yoel/turtle_ws`:
+Copy this folder to the place the workspace will live. This guide uses
+`~/turtle_ws`:
 
 ```sh
 cp -R examples/turtlesim ~/turtle_ws
 ```
 
 `runtime.json` needs no edit: its paths are relative to the file, so they
-point into your copy wherever it lives.
+point into your copy wherever it lives. The window shows absolute paths. This guide writes
+`/Users/you` for your home folder.
 
 ## 3. Open the workspace in ROSM-2
 
@@ -43,13 +44,13 @@ Start `target/debug/rosm2-app`, click "Open workspace…" and choose
 reads "Runtime changed; connect graph explicitly". The environment is not
 solved yet, so the Packages view shows (Fig. 1):
 
-- the runtime line `/Users/yoel/turtle_ws/.pixi/envs/default · Not installed yet`, the workspace environment told from the pinned runtime by its path;
+- the runtime line `/Users/you/turtle_ws/.pixi/envs/default · Not installed yet`, the workspace environment told from the pinned runtime by its path;
 - the Install packages button, enabled, present because `pixi.toml` sits beside the selected `runtime.json`;
 - the package `turtle_workbench` with its one entry point, `drive · console script`, and a Missing dependency line for each dependency the environment does not hold yet.
 
 A startup file does the same without the dialogs:
 `target/debug/rosm2-app startup.json` with
-`{"workspace": "/Users/yoel/turtle_ws", "selection": "/Users/yoel/turtle_ws/runtime.json"}`.
+`{"workspace": "/Users/you/turtle_ws", "selection": "/Users/you/turtle_ws/runtime.json"}`.
 
 ![Packages view before the first solve: the runtime line, the Install packages button and three Missing dependency lines under turtle_workbench](img/01-before-install.jpg)
 
@@ -65,8 +66,8 @@ from `pixi.lock` and downloads the RoboStack packages (2.3 GB on disk); it takes
 a few minutes, and later installs come from the pixi cache in seconds.
 
 After the install the window prepares the workspace by itself: the runtime line
-reads `/Users/yoel/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
-dependency lines are gone and "Build workspace" is available. The Runs view
+reads `/Users/you/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
+dependency lines are gone and "Build" is available. The Runs view
 gains a row `install-… · exited 0` (Fig. 3); its folder under `.rosm/runs`
 holds the merged `stdout.log`, `processes/pixi/` and `command.json` with the manifest path. Use
 this button whenever you edit `pixi.toml`, for example to add a package a
@@ -82,7 +83,7 @@ Fig. 3 — The install record beside the build and console records.
 
 ## 5. Build
 
-Click "Build workspace". colcon runs from the workspace environment
+Click "Build". colcon runs from the workspace environment
 (`colcon-common-extensions` is in `pixi.toml`) and the status reads
 `build exited 0` (Fig. 4). The `drive` row now points at the installed
 script under the build record.

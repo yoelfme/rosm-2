@@ -1,0 +1,42 @@
+name: Bug report
+description: ROSM-2 does something wrong, crashes or shows a wrong value.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you see, and what did you expect to see?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give each step from a fresh start of the window or the command line.
+      placeholder: |
+        1. cp -R examples/turtlesim ~/turtle_ws
+        2. target/debug/rosm2 open ~/turtle_ws
+        3. Click Install packages
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: ROSM-2 commit
+      description: The output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: macOS 15.2, MacBook Pro M3
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output and run record
+      description: Paste the error text. If the problem happened in a run, attach `stdout.log` and `command.json` from the run's folder under `.rosm/runs`.
+      render: text
