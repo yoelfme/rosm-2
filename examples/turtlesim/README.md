@@ -67,7 +67,7 @@ a few minutes, and later installs come from the pixi cache in seconds.
 
 After the install the window prepares the workspace by itself: the runtime line
 reads `/Users/you/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
-dependency lines are gone and "Build workspace" is available. The Runs view
+dependency lines are gone and "Build" is available. The Runs view
 gains a row `install-… · exited 0` (Fig. 3); its folder under `.rosm/runs`
 holds the merged `stdout.log`, `processes/pixi/` and `command.json` with the manifest path. Use
 this button whenever you edit `pixi.toml`, for example to add a package a
@@ -83,7 +83,7 @@ Fig. 3 — The install record beside the build and console records.
 
 ## 5. Build
 
-Click "Build workspace". colcon runs from the workspace environment
+Click "Build". colcon runs from the workspace environment
 (`colcon-common-extensions` is in `pixi.toml`) and the status reads
 `build exited 0` (Fig. 4). The `drive` row now points at the installed
 script under the build record.

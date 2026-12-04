@@ -32,25 +32,25 @@
 
 ROS 2 on a Mac usually means a Linux VM, a container or a long manual source build. ROSM-2 runs ROS 2 Jazzy natively on macOS and puts the whole development loop in one native window:
 
-- **Workspaces.** Open a ROS workspace folder. ROSM-2 reads `package.xml`, `setup.py` and `CMakeLists.txt`, lists the packages and their entry points, and names each missing dependency with the package that provides it.
-- **Install and build.** **Install packages** solves the workspace environment with [pixi](https://pixi.sh) and [RoboStack](https://robostack.github.io). **Build workspace** runs `colcon`. You type no terminal command.
-- **Owned runs.** Start a program or a launch file. ROSM-2 owns every process it starts, shows its output by source and stops the complete process tree when you press **Stop owned run**.
+- **Workspaces.** Open a ROS workspace folder. ROSM-2 reads each `package.xml` and the console scripts in `setup.py` and `setup.cfg`. It lists the packages and their entry points, and names each missing dependency with the package that provides it.
+- **Install and build.** **Install packages** solves the workspace environment with [pixi](https://pixi.sh) and [RoboStack](https://robostack.github.io). **Build** runs `colcon`. You type no terminal command.
+- **Owned runs.** Start a program or a launch file from the window. The window owns every process that it starts, shows the output by source and stops the complete process tree when you press **Stop owned run**.
 - **Live graph.** See the nodes, topics, measured rates and the owner of each node, for owned and external nodes.
 - **Integrated 3D simulation.** ROSM-2 runs Gazebo Harmonic physics and sensors headless and draws the world in its own GPU viewport. You can pause, reset and follow the robot.
 - **Records.** Each install, build and run writes a record with its command, environment and output. You can open a past run at any time.
 - **A familiar command line.** `rosm2` passes every `ros2` verb through under the selected runtime, so `rosm2 topic list` works like `ros2 topic list`.
 
-ROSM-2 keeps ROS concepts as they are: nodes, topics, services, parameters, launch files and `colcon`. Your packages need no change. The [product charter](PRODUCT.md) gives the full goals.
+ROSM-2 keeps ROS concepts as they are: nodes, topics, services, parameters, launch files and `colcon`. The goal is to run ROS packages without changes. Today one example launch file still needs a small macOS patch, and broad compatibility is not measured yet. The [product charter](PRODUCT.md) gives the full goals.
 
 ## Status
 
 | Area | State |
 | --- | --- |
-| Workspace discovery, install, build and owned runs | Works in the source build. |
-| ROS graph, topic rates and run records | Works in the source build. |
+| Workspace discovery, install, build and owned runs | Works in the worked examples. |
+| ROS graph, topic rates and run records | Works in the worked examples. |
 | Native simulation (Gazebo Harmonic physics, ROSM-2 viewport) | Works for the worked examples. |
 | Launch files as owned launch runs | Works for the worked examples. |
-| `rosm2` command line with `ros2` passthrough | Works. See [the verb list](docs/development/rosm2-cli.md). |
+| `rosm2` command line with `ros2` passthrough | Works. Programs that `rosm2 run` and `rosm2 launch` start are not owned runs. See [the verb list](docs/development/rosm2-cli.md). |
 | Signed and notarized app, installer | Not started. See [distribution](docs/product/distribution.md). |
 | Broad ROS package compatibility | Not measured yet. See [compatibility coverage](docs/product/compatibility-coverage.md). |
 
@@ -111,16 +111,15 @@ This quickstart runs the ROS 2 turtlesim tutorial in ROSM-2. It needs no simulat
    cp -R examples/turtlesim ~/turtle_ws
    ```
 
-2. Open the window on the workspace:
+2. Open the window on the workspace, with the workspace's runtime selection:
 
    ```sh
-   target/debug/rosm2 open ~/turtle_ws
+   target/debug/rosm2 --selection ~/turtle_ws/runtime.json open ~/turtle_ws
    ```
 
-3. Click **Select runtime…** and choose `~/turtle_ws/runtime.json`.
-4. Click **Install packages**. The first install downloads about 2.3 GB of RoboStack packages and takes a few minutes.
-5. Click **Build workspace**.
-6. Start `turtlesim_node`, then select the `drive` program and click **Start program**. The [turtlesim example](examples/turtlesim/README.md) gives each step with screenshots.
+3. Click **Install packages**. The first install downloads about 2.3 GB of RoboStack packages and takes a few minutes.
+4. Click **Build**.
+5. Start `turtlesim_node`, then select the `drive` program and click **Start program**. The [turtlesim example](examples/turtlesim/README.md) gives each step with screenshots.
 
 ## Examples
 
